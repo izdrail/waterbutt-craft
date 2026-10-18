@@ -1,0 +1,74 @@
+# Water-butt Craft (Android + PWA)
+
+A voxel game about rainwater: capture rain in a water-butt, keep it out of the
+drains, and run the treatment works through the storm.
+
+This is the **izdrail copy** of the Water-butt Craft sim. Source of the game:
+`OurRainwater/sim.ourrainwater.com`, branch `minecraft` (`index.html`, Three.js
+r128). The ORW org is **read-only**: no code, PRs, issues or deploys there.
+
+## Layout
+
+- Real-place mode (digital twin): the "Real place (P)" button (or
+  `?place=POSTCODE` in the URL) rebuilds a UK neighbourhood in-world from free
+  open data - postcodes.io locates the postcode, OpenStreetMap (Overpass API)
+  supplies real building outlines, roads, water and trees, rasterised
+  client-side into the voxel engine (`genRW`). Building heights are real only
+  where OSM mappers recorded them (most are 2-storey estimates); terrain is
+  flat (measured EA LiDAR terrain needs a server-side builder - the RACT route
+  in ORW, currently off and out of scope here). Needs internet for the lookup;
+  the demo world stays fully offline. Attribution shown in-game (OSM ODbL).
+  Structure mirrors ORW sim PR #4, with the RACT pack loader swapped for the
+  on-device OSM builder. Storm / Storm Lab stay demo-only in this version.
+- `assets/game/` - the game, as a self-contained offline-capable PWA:
+  self-hosted `vendor/three.min.js` (r128, the exact version the game was
+  written against), `manifest.webmanifest`, `sw.js` (cache-first), IndexedDB
+  save (`wbc-save-1`, localStorage fallback), pause-on-hide, and touch
+  controls (left virtual joystick to move, drag to look, tap to break,
+  hold to place/use, JUMP button).
+- `lib/`, `pubspec.yaml` - the Flutter Android shell: a full-screen
+  `webview_flutter` WebView loading the bundled `assets/game/index.html`
+  (landscape, immersive). The game is served from an https appassets origin,
+  so IndexedDB and the service worker work offline in the app too.
+- `test/` - `node --test` structural tests for the PWA pass, plus the Flutter
+  widget test (`flutter test`).
+- `tool/apply_pwa_patch.py` / `tool/apply_realplace_patch.py` - the one-time
+  patches that turned the ORW copy into the PWA and added real-place mode
+  (kept for provenance; refuse to run twice).
+- `tool/patch_android.py` - patches the generated `android/` scaffolding in CI
+  (app label, env-driven release signing).
+- `Dockerfile` - static (nginx) deploy of the PWA, for Coolify.
+
+`android/` is generated, not committed: CI runs
+`flutter create --platforms android --org com.izdrail --project-name waterbutt_craft .`
+and then `tool/patch_android.py`. Application id: `com.izdrail.waterbutt_craft`.
+
+## CI (GitHub Actions, `.github/workflows/android-apk.yml`)
+
+Same model as the greaderapp workflow: `test` (node + flutter tests) gates
+`apk` (debug APK always; signed release AAB + APK when the signing secrets
+exist), then `emulator-shot` installs the debug APK on a real Android
+emulator and uploads boot + in-game screenshots.
+
+### Signing secrets (repo Settings -> Secrets and variables -> Actions)
+
+| Secret | Content |
+|---|---|
+| `KEYSTORE_BASE64` | base64 of the upload keystore |
+| `KEYSTORE_PASSWORD` | keystore store password |
+| `KEY_PASSWORD` | key password |
+| `KEY_ALIAS` | key alias (defaults to `waterbutt`) |
+
+The keystore itself never goes in git or chat. Release builds no-op until the
+secrets exist.
+
+## Local dev
+
+- Game only: `make up` (or any static server over `assets/game/`), then
+  http://localhost:3000 - or just open `assets/game/index.html`.
+- App: `flutter create --platforms android --org com.izdrail --project-name waterbutt_craft .`,
+  `flutter pub get`, `flutter run` (device or emulator).
+
+## Tests
+
+`node --test test/` and `flutter test` (both run in CI on every push/PR).

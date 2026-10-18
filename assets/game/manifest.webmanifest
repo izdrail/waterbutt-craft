@@ -1,0 +1,15 @@
+{
+  "name": "Water-butt Craft",
+  "short_name": "Waterbutt",
+  "description": "A voxel game about rainwater: capture rain in a water-butt, keep it out of the drains, and run the treatment works through the storm.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#9cc9f5",
+  "theme_color": "#0a2a44",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,217 @@
+// Runtime tests of the real-place digital-twin builder (loadOSM/genRW) with
+// mocked postcodes.io + Overpass: projection, rasterisation, road stamping,
+// water, trees, materials, spawn finding, native TwinBridge path, query
+// fallback ladder and the pack cache.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const html = readFileSync(new URL('../assets/game/index.html', import.meta.url), 'utf8');
+const block = html.split('const RWQ=')[1].split('const K=(x,y,z)=>')[0].replace(/^/, 'const RWQ=');
+
+const LAT = 51.6, LON = -0.4;
+const sq = (la, lo, d) => [
+  { lat: la - d, lon: lo - d }, { lat: la - d, lon: lo + d },
+  { lat: la + d, lon: lo + d }, { lat: la + d, lon: lo - d }, { lat: la - d, lon: lo - d }];
+const overpass = { elements: [
+  { type: 'way', tags: { building: 'house', 'building:levels': '2' }, geometry: sq(LAT, LON, 0.00005) },
+  { type: 'way', tags: { highway: 'residential' }, geometry: [{ lat: LAT, lon: LON - 0.001 }, { lat: LAT, lon: LON + 0.001 }] },
+  { type: 'way', tags: { natural: 'water' }, geometry: sq(LAT + 0.0008, LON, 0.00008) },
+  { type: 'node', tags: { natural: 'tree' }, lat: LAT - 0.0008, lon: LON - 0.0008 },
+]};
+
+function makeSandbox({ fetchImpl, bridge } = {}) {
+  const kv = new Map();
+  const sandbox = {
+    location: { search: '?place=TE1%201ST' }, window: {},
+    URLSearchParams, AbortController, AbortSignal, TextDecoder, console, JSON,
+    setTimeout, clearTimeout, queueMicrotask,
+    fetch: fetchImpl || (async () => { throw new Error('unexpected fetch'); }),
+    idb: async () => ({
+      transaction: (s, mode) => {
+        const tx = { oncomplete: null, onerror: null };
+        tx.objectStore = () => ({
+          get: (k) => { const r = { onsuccess: null, onerror: null, result: kv.get(k) };
+            queueMicrotask(() => r.onsuccess && r.onsuccess()); return r; },
+          put: (v, k) => { kv.set(k, v); queueMicrotask(() => tx.oncomplete && tx.oncomplete()); return {}; },
+        });
+        return tx;
+      },
+    }),
+    __kv: kv, __calls: [],
+  };
+  if (bridge) sandbox.TwinBridge = bridge(sandbox);
+  vm.createContext(sandbox);
+  vm.runInContext(block, sandbox);
+  return sandbox;
+}
+const postcodeResp = { result: { latitude: LAT, longitude: LON, postcode: 'TE1 1ST', admin_district: 'Testshire' } };
+const fetchOk = (sandbox) => async (u) => {
+  sandbox.__calls.push(u);
+  if (u.startsWith('https://api.postcodes.io/')) return { ok: true, status: 200, json: async () => postcodeResp };
+  if (u.includes('/api/interpreter')) return { ok: true, status: 200, json: async () => overpass };
+  throw new Error('unexpected fetch ' + u);
+};
+
+test('loadOSM builds the twin arrays from postcode + OSM data', async () => {
+  const s = makeSandbox(); s.fetch = fetchOk(s);
+  const w = await s.loadOSM('TE1 1ST');
+  assert.equal(w.addr, 'TE1 1ST · Testshire');
+  assert.equal(w.nb, 1);
+  assert.equal(w.trees.length, 1);
+  const c = w.oz * w.size + w.ox;
+  assert.ok(w.btop[c] >= 4 && w.btop[c] <= 25);
+  assert.equal(w.bmat[c], 3);
+  assert.ok([...w.surface].includes(25) && [...w.surface].includes(22));
+  assert.equal(w.surface[w.oz * w.size + w.ox + 40], 25);
+  assert.ok(s.__calls.some(u => u.includes('api.postcodes.io')));
+  assert.ok(s.__calls.some(u => decodeURIComponent(u).includes('way["building"](')), 'bbox building query sent');
+});
+
+test('genRW emits wall/roof/road/water blocks; spawn avoids buildings', async () => {
+  const s = makeSandbox(); s.fetch = fetchOk(s);
+  const w = await s.loadOSM('TE1 1ST');
+  const W = new Map(), treelog = [];
+  const K = (x, y, z) => ((x + 65536) * 131072 + (z + 65536)) * 64 + (y + 16);
+  Object.assign(s, { W, K, set: (x, y, z, t) => W.set(K(x, y, z), t), __w: w,
+    tree2: (x, y, z, h) => treelog.push([x, y, z, h]), hs: 1, rnd: () => 0.5 });
+  vm.runInContext('RW = __w; genRW(0,0); genRW(2,0); genRW(0,5)', s);
+  const top = w.btop[w.oz * w.size + w.ox];
+  assert.equal(W.get(K(0, 1, 0)), 3);
+  assert.equal(W.get(K(0, top, 0)), 4);
+  assert.equal(W.get(K(40, 0, 0)), 25);
+  assert.equal(W.get(K(0, 0, 88)), 2);
+  assert.equal(W.get(K(0, 1, 88)), 22);
+  const sp = s.findSpawnOSM(w);
+  const cell = (sp.sz + w.oz) * w.size + (sp.sx + w.ox);
+  assert.equal(w.btop[cell], 0);
+  assert.notEqual(w.surface[cell], 22);
+});
+
+test('native TwinBridge is preferred over WebView fetch when present', async () => {
+  const bridged = [];
+  const s = makeSandbox({
+    fetchImpl: fetchOk(null) && undefined,
+    bridge: (sb) => ({ postMessage: (m) => {
+      const { id, url } = JSON.parse(m); bridged.push(url);
+      const body = url.includes('postcodes.io') ? JSON.stringify(postcodeResp) : JSON.stringify(overpass);
+      setTimeout(() => sb.window.__twinCb(id, { status: 200, body }), 0);
+    } }),
+  });
+  s.fetch = async () => { throw new Error('WebView fetch must not be used'); };
+  const w = await s.loadOSM('TE1 1ST');
+  assert.equal(w.nb, 1);
+  assert.ok(bridged.some(u => u.includes('api.postcodes.io')));
+  assert.ok(bridged.some(u => u.includes('/api/interpreter')));
+});
+
+test('falls back to trimmed query at smaller radius when full query fails', async () => {
+  const s = makeSandbox();
+  s.fetch = async (u) => {
+    s.__calls.push(u);
+    if (u.startsWith('https://api.postcodes.io/')) return { ok: true, status: 200, json: async () => postcodeResp };
+    if (decodeURIComponent(u).includes('natural')) throw new Error('HTTP 500');
+    return { ok: true, status: 200, json: async () => overpass };
+  };
+  const w = await s.loadOSM('TE1 1ST');
+  assert.equal(w.nb, 1);
+  assert.equal(w.size, 2 * 200 + 8, 'pack sized to the 200m trimmed fallback');
+  const ov = s.__calls.filter(u => u.includes('/api/interpreter'));
+  assert.ok(ov.length > 4, 'retried across mirrors before degrading');
+  assert.ok(!decodeURIComponent(ov.at(-1)).includes('natural'), 'final query trimmed');
+}, { timeout: 30000 });
+
+test('a loaded twin is cached in IndexedDB for a week (offline revisit)', async () => {
+  const s = makeSandbox(); s.fetch = fetchOk(s);
+  await s.loadOSM('TE1 1ST');
+  const before = s.__calls.filter(u => u.includes('/api/interpreter')).length;
+  const w2 = await s.loadOSM('TE1 1ST');
+  const after = s.__calls.filter(u => u.includes('/api/interpreter')).length;
+  assert.equal(after, before, 'second load served from cache');
+  assert.equal(w2.nb, 1);
+});
+
+test('postcode lookup failure is a readable error', async () => {
+  const s = makeSandbox();
+  s.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
+  await assert.rejects(() => s.loadOSM('NOPE'), /Postcode lookup failed/);
+});
+
+const bway = (i) => { const la = LAT + 0.0001 * (i % 5), lo = LON + 0.0001 * ((i / 5) | 0);
+  return { type: 'way', tags: { building: 'house' }, geometry: sq(la, lo, 0.00003) }; };
+const packWith = (n) => ({ elements: Array.from({ length: n }, (_, i) => bway(i)) });
+const bbOf = (R) => { const dLa = R / 110540, dLo = R / (111320 * Math.cos(LAT * Math.PI / 180));
+  return (LAT - dLa).toFixed(6) + ',' + (LON - dLo).toFixed(6) + ',' + (LAT + dLa).toFixed(6) + ',' + (LON + dLo).toFixed(6); };
+
+test('auto-expands 200 -> 300m when fewer than 10 buildings are mapped', async () => {
+  const s = makeSandbox();
+  s.fetch = async (u) => {
+    s.__calls.push(u);
+    if (u.startsWith('https://api.postcodes.io/')) return { ok: true, status: 200, json: async () => postcodeResp };
+    const bb = decodeURIComponent(u).match(/way\["building"\]\(([^)]+)\)/)[1];
+    if (bb === bbOf(200)) return { ok: true, status: 200, json: async () => packWith(2) };
+    if (bb === bbOf(300)) return { ok: true, status: 200, json: async () => packWith(15) };
+    throw new Error('unexpected bbox ' + bb);
+  };
+  const w = await s.loadOSM('TE1 1ST');
+  assert.equal(w.nb, 15, 'expanded pack wins');
+  assert.equal(w.size, 2 * 300 + 8, 'pack sized to the widened 300m radius');
+  assert.equal(w.widened, 300, 'widened radius recorded for the banner');
+  assert.ok(!s.__calls.some(u => decodeURIComponent(u).includes(bbOf(450))), 'stops expanding once >=10 buildings');
+});
+
+test('no widening when the 200m pack already has enough buildings', async () => {
+  const s = makeSandbox();
+  s.fetch = async (u) => {
+    s.__calls.push(u);
+    if (u.startsWith('https://api.postcodes.io/')) return { ok: true, status: 200, json: async () => postcodeResp };
+    return { ok: true, status: 200, json: async () => packWith(12) };
+  };
+  const w = await s.loadOSM('TE1 1ST');
+  assert.equal(w.nb, 12);
+  assert.equal(w.size, 2 * 200 + 8);
+  assert.ok(!w.widened, 'no widening note');
+  assert.equal(s.__calls.filter(u => u.includes('/api/interpreter')).length, 1, 'single Overpass call');
+});
+
+test('spawn relocates next to far-away houses; postcode keeps a marker pole', async () => {
+  const s = makeSandbox();
+  const far = Array.from({ length: 12 }, (_, i) => {
+    const la = LAT + 0.0013 + 0.0001 * (i % 4), lo = LON + 0.0001 * ((i / 4) | 0);
+    return { type: 'way', tags: { building: 'house' }, geometry: sq(la, lo, 0.00003) }; });
+  s.fetch = async (u) => {
+    if (u.startsWith('https://api.postcodes.io/')) return { ok: true, status: 200, json: async () => postcodeResp };
+    return { ok: true, status: 200, json: async () => ({ elements: far }) };
+  };
+  const w = await s.loadOSM('TE1 1ST');
+  assert.equal(w.nb, 12);
+  assert.ok(w.spawn, 'relocated spawn present');
+  assert.ok(w.spawnMoved > 100, 'moved distance reported, got ' + w.spawnMoved);
+  const c0 = w.size >> 1, sx = w.spawn.sx + c0, sz = w.spawn.sz + c0;
+  assert.equal(w.btop[sz * w.size + sx], 0, 'spawn cell is not a building');
+  assert.notEqual(w.surface[sz * w.size + sx], 22, 'spawn cell is not water');
+  const bc = [sx - (c0 + 0), sz - c0];
+  // nearest building should be close to the relocated spawn
+  let bd = 1e9;
+  for (let z = 0; z < w.size; z++) for (let x = 0; x < w.size; x++)
+    if (w.btop[z * w.size + x]) { const d = (x - sx) ** 2 + (z - sz) ** 2; if (d < bd) bd = d; }
+  assert.ok(Math.sqrt(bd) < 40, 'spawn sits by the houses, nearest ' + Math.sqrt(bd).toFixed(1) + 'm');
+  // yaw faces the building cell the game aimed at (nearest to the postcode)
+  let bx = 0, bz = 0, cd = 1e9;
+  for (let z = 0; z < w.size; z++) for (let x = 0; x < w.size; x++)
+    if (w.btop[z * w.size + x]) { const d = (x - c0) ** 2 + (z - c0) ** 2; if (d < cd) { cd = d; bx = x; bz = z; } }
+  const dir = [bx - sx, bz - sz];
+  const L = Math.hypot(...dir), face = [-Math.sin(w.spawn.yaw), -Math.cos(w.spawn.yaw)];
+  assert.ok((face[0] * dir[0] + face[1] * dir[1]) / L > 0.98, 'yaw faces the houses');
+  assert.ok(w.marker, 'marker pole placed');
+  assert.ok(Math.abs(w.marker[0] - c0) <= 12 && Math.abs(w.marker[1] - c0) <= 12, 'marker at the postcode');
+  // genRW builds the pole in the marker chunk
+  const W = new Map(), K = (x, y, z) => ((x + 65536) * 131072 + (z + 65536)) * 64 + (y + 16);
+  Object.assign(s, { W, K, set: (x, y, z, t) => W.set(K(x, y, z), t), __w: w,
+    tree2: () => {}, hs: 1, rnd: () => 0.5 });
+  vm.runInContext('RW = __w; genRW(' + ((w.marker[0] - w.ox) >> 4) + ',' + ((w.marker[1] - w.oz) >> 4) + ')', s);
+  const px = w.marker[0] - w.ox, pz = w.marker[1] - w.oz;
+  assert.equal(W.get(K(px, 1, pz)), 3, 'pole base');
+  assert.equal(W.get(K(px, 6, pz)), 4, 'pole cap');
+});

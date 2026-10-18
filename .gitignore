@@ -1,0 +1,23 @@
+# Flutter/Dart
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-deps
+pubspec.lock
+build/
+# Generated platform scaffolding (recreated by `flutter create .` in CI/local)
+android/
+ios/
+linux/
+macos/
+windows/
+web/
+local.properties
+# Signing - never commit keys
+*.keystore
+*.jks
+key.properties
+# IDE
+.idea/
+.vscode/
+*.iml
