@@ -59,7 +59,7 @@ if(fn)fn(x);const t=new T.CanvasTexture(c);t.magFilter=t.minFilter=T.NearestFilt
 const dirtT=tex([134,96,67],30),
 grassT=tex([90,170,60],30),
 sideT=tex([134,96,67],30,x=>{for(let i=0;i<16;i++)for(let j=0;j<3+(R()*2|0);j++){x.fillStyle=`rgb(${80+R()*20},${165+R()*20},60)`;x.fillRect(i,j,1,1)}}),
-brickT=tex([70,82,120],18,x=>{x.fillStyle='#93a4c8';for(let r=0;r<4;r++){x.fillRect(0,r*4,16,1);const o=r%2?0:4;x.fillRect(o,r*4,1,4);x.fillRect(o+8,r*4,1,4)}}),
+brickT=tex([172,144,94],18,x=>{x.fillStyle='#cbbd9a';for(let r=0;r<4;r++){x.fillRect(0,r*4,16,1);const o=r%2?0:4;x.fillRect(o,r*4,1,4);x.fillRect(o+8,r*4,1,4)}}),
 roofT=tex([66,66,72],16,x=>{x.fillStyle='#9a9aa2';for(let r=0;r<4;r++){x.fillRect(r%2*4,r*4,8,1)}}),
 woodT=tex([170,108,74],14,x=>{x.fillStyle='#7a4a30';x.fillRect(5,0,1,16);x.fillRect(10,0,1,16);x.fillStyle='#f2d040';x.fillRect(12,8,1,1)}),
 glassT=tex([60,190,255],10,x=>{x.strokeStyle='#c07a50';x.lineWidth=2;x.strokeRect(1,1,14,14);x.fillStyle='#c07a50';x.fillRect(7,0,2,16);x.fillRect(0,7,16,2)}),
@@ -201,7 +201,14 @@ return relocateSpawn({size:SZ,ox,oz,ground,surface,btop,bmat,trees,addr,nb,widen
 function genRW(a,b){const SZ=RW.size,Y0=RW.y0||0;for(let lx=0;lx<16;lx++)for(let lz=0;lz<16;lz++){const x=a*16+lx,z=b*16+lz,cx=x+RW.ox,cz=z+RW.oz;if(cx<0||cz<0||cx>=SZ||cz>=SZ)continue;const i=cz*SZ+cx,sf=RW.surface[i],gy=Y0+(RW.ground?RW.ground[i]:0);
 for(let y=gy;y>=gy-5;y--)if(!W.has(K(x,y,z)))set(x,y,z,y==gy?(sf==22?2:sf):y>gy-4?2:9);
 if(sf==22&&!W.has(K(x,gy+1,z)))set(x,gy+1,z,22);
-const tp=RW.btop[i];if(tp>0){const m=RW.bmat[i]||3,top=Y0+tp;for(let y=gy+1;y<top;y++)if(!W.has(K(x,y,z)))set(x,y,z,m);if(!W.has(K(x,top,z)))set(x,top,z,4)}}
+const tp=RW.btop[i];if(tp>0){const m=RW.bmat[i]||3,top=Y0+tp;
+const nb=[];if(cx>0)nb.push(i-1);if(cx<SZ-1)nb.push(i+1);if(cz>0)nb.push(i-SZ);if(cz<SZ-1)nb.push(i+SZ);
+const roadAdj=nb.some(j=>RW.surface[j]==25);
+for(let y=gy+1;y<top;y++){if(W.has(K(x,y,z)))continue;let t=m;const r=y-gy;
+if((m==3||m==8)&&nb.some(j=>Y0+RW.btop[j]<y)){if(r==1)t=roadAdj?5:6;else if(r%3==2)t=6}
+set(x,y,z,t)}
+if(!W.has(K(x,top,z)))set(x,top,z,4);
+if(m==3&&top<47&&nb.length==4&&nb.every(j=>RW.btop[j]>=tp))set(x,top+1,z,4)}}
 hs=((a*73856093)^(b*19349663))>>>0||1;for(const tr of RW.trees){const x=tr[0]-RW.ox,z=tr[1]-RW.oz;if(x>>4==a&&z>>4==b){const lxx=x&15,lzz=z&15;if(lxx>=2&&lxx<=13&&lzz>=2&&lzz<=13){const tgy=(RW.y0||0)+(RW.ground?RW.ground[tr[1]*SZ+tr[0]]||0:0);tree2(x,tgy,z,4+(rnd()*2|0))}}}
 if(RW.marker){const[mx,mz]=RW.marker,x=mx-RW.ox,z=mz-RW.oz;if(x>>4==a&&z>>4==b){const mgy=(RW.y0||0)+(RW.ground?RW.ground[mz*SZ+mx]||0:0);for(let y=mgy+1;y<=mgy+6;y++)if(!W.has(K(x,y,z)))set(x,y,z,y<mgy+6?3:4)}}}
 function findSpawnOSM(w){const S0=w.size,c0=S0>>1;const free=(x,z)=>x>=0&&z>=0&&x<S0&&z<S0&&!w.btop[z*S0+x]&&w.surface[z*S0+x]!=22;

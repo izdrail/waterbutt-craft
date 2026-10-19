@@ -369,6 +369,9 @@ test('genRW renders pack terrain: real ground heights, walls from ground to top'
   assert.equal(W.get(K(-29, 7, -29)), 1, 'ground block below building');
   // pond cell (10,10) -> world (-40,-40): water above carved bed
   assert.equal(W.get(K(-40, 8, -40)), 22, 'water at bed+1');
+  // fenestration: cell (20,21) -> world (-30,-29) has an open west face -> glass at ground floor
+  assert.equal(W.get(K(-30, 8, -29)), 6, 'exposed ground-floor wall is a window');
+  assert.equal(W.get(K(-29, 16, -29)), 4, 'interior cells carry a roof ridge one course up');
   assert.ok(treelog.some(([x, y]) => x === -10 && y === 7), 'tree planted at terrain base y0+0');
   const sp = s.findSpawnOSM(w);
   assert.equal(sp.g0, 7 + w.ground[(sp.sz + w.oz) * w.size + (sp.sx + w.ox)], 'spawn y tracks terrain');
