@@ -215,3 +215,36 @@ test('spawn relocates next to far-away houses; postcode keeps a marker pole', as
   assert.equal(W.get(K(px, 1, pz)), 3, 'pole base');
   assert.equal(W.get(K(px, 6, pz)), 4, 'pole cap');
 });
+
+test('findSpawnOSM faces the most open direction, not a wall', async () => {
+  const s = makeSandbox();
+  // buildings only to the north (+z) of the centre: spawn should face south (-z), yaw ~ 0
+  const far = Array.from({ length: 12 }, (_, i) => {
+    const la = LAT + 0.0002 + 0.0001 * (i % 4), lo = LON + 0.0001 * ((i / 4) | 0);
+    return { type: 'way', tags: { building: 'house' }, geometry: sq(la, lo, 0.00003) }; });
+  s.fetch = async (u) => {
+    if (u.startsWith('https://api.postcodes.io/')) return { ok: true, status: 200, json: async () => postcodeResp };
+    return { ok: true, status: 200, json: async () => ({ elements: far }) };
+  };
+  const w = await s.loadOSM('TE1 1ST');
+  assert.ok(!w.spawn, 'houses within 40m - no relocation');
+  const sp = s.findSpawnOSM(w);
+  assert.ok(sp.yaw != null, 'spawn carries a facing yaw');
+  const face = [-Math.sin(sp.yaw), -Math.cos(sp.yaw)];
+  const c0 = w.size >> 1, sx = sp.sx + c0, sz = sp.sz + c0;
+  let clear = 0;
+  for (let r = 1; r <= 30; r++) {
+    const x = Math.round(sx + face[0] * r), z = Math.round(sz + face[1] * r);
+    if (x < 0 || z < 0 || x >= w.size || z >= w.size || w.btop[z * w.size + x]) break;
+    clear = r;
+  }
+  assert.equal(clear, 30, 'facing direction is clear of buildings for 30m');
+  // and it must beat facing the houses: north from spawn hits a building quickly
+  let north = 0;
+  for (let r = 1; r <= 30; r++) {
+    const z = sz + r;
+    if (z >= w.size || w.btop[z * w.size + sx]) break;
+    north = r;
+  }
+  assert.ok(north < 30, 'sanity: north really is blocked');
+});
