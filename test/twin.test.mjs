@@ -332,6 +332,23 @@ test('a malformed pack falls back to the client builder too', async () => {
   assert.equal(w.fromPack, undefined);
 });
 
+test('a pack with zero buildings falls back to the client builder', async () => {
+  const s = makeSandbox();
+  s.fetch = async (u) => {
+    s.__calls.push(u);
+    if (u.startsWith('https://worldpack.')) {
+      const p = makePack(); p.meta.provenance.buildings = { lidar: 0, 'osm-tag': 0, estimate: 0 };
+      return { ok: true, status: 200, json: async () => p };
+    }
+    if (u.startsWith('https://api.postcodes.io/')) return { ok: true, status: 200, json: async () => postcodeResp };
+    if (u.includes('/api/interpreter')) return { ok: true, status: 200, json: async () => overpass };
+    throw new Error('unexpected fetch ' + u);
+  };
+  const w = await s.loadWorld('TE1 1ST');
+  assert.equal(w.nb, 1);
+  assert.equal(w.fromPack, undefined);
+});
+
 test('genRW renders pack terrain: real ground heights, walls from ground to top', async () => {
   const s = makeSandbox(); s.fetch = fetchPack(s);
   const w = await s.loadWorld('TE1 1ST');

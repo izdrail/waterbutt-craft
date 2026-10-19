@@ -137,7 +137,7 @@ try{const db=await idb();const c=await new Promise((res,rej)=>{const q2=db.trans
 if(c){const o=JSON.parse(c);if(o&&o.at>Date.now()-864e5)p=o.pack}}catch(e){}
 if(!p){p=await jget(WORLDPACK+'?postcode='+encodeURIComponent(pc)+'&size=400');
 try{const db=await idb();await new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(JSON.stringify({at:Date.now(),pack:p}),CKP);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){}}
-return await unpackWorld(p,pc)}catch(e){return loadOSM(pc)}}
+const w=await unpackWorld(p,pc);if(!w.nb)throw new Error('pack has no buildings');return w}catch(e){return loadOSM(pc)}}
 async function loadOSM(pc){let j1;try{j1=await jget(PCIO+encodeURIComponent(pc))}catch(e){throw new Error('Postcode lookup failed ('+e.message+').')}
 if(!j1.result)throw new Error('Postcode not found.');
 const lat=j1.result.latitude,lon=j1.result.longitude;
