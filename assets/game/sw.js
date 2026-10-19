@@ -1,5 +1,5 @@
 // Water-butt Craft service worker: cache-first, offline-capable (PWA pass).
-const C = 'wbc-v1';
+const C = 'wbc-v2';
 const A = [
   './index.html',
   './manifest.webmanifest',
