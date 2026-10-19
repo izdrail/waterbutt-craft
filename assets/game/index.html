@@ -137,7 +137,7 @@ for(let z=0;z<SZ;z++)for(let x=0;x<SZ;x++)if(w.btop[z*SZ+x]){const d=(x-c0)*(x-c
 if(bx<0||bd<=1600)return w;
 const free2=(x,z)=>x>=3&&z>=3&&x<SZ-3&&z<SZ-3&&!w.btop[z*SZ+x]&&w.surface[z*SZ+x]!=22;
 let fx=-1,fz=0;
-outer:for(let r=2;r<60;r++)for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){if(Math.max(Math.abs(dx),Math.abs(dz))!=r)continue;
+outer:for(let r=4;r<64;r++)for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){if(Math.max(Math.abs(dx),Math.abs(dz))!=r)continue;
 const x=bx+dx,z=bz+dz;if(free2(x,z)&&free2(x+1,z)&&free2(x,z+1)&&free2(x+1,z+1)){fx=x;fz=z;break outer}}
 if(fx>=0){w.spawn={sx:fx-c0,sz:fz-c0,g0:(w.y0||0)+(w.ground?w.ground[fz*SZ+fx]|0:0),yaw:Math.atan2(-(bx-fx),-(bz-fz))};
 w.spawnMoved=Math.round(Math.hypot(fx-c0,fz-c0));
@@ -208,7 +208,7 @@ const tp=RW.btop[i];if(tp>0){const m=RW.bmat[i]||3,top=Y0+tp;
 const nb=[];if(cx>0)nb.push(i-1);if(cx<SZ-1)nb.push(i+1);if(cz>0)nb.push(i-SZ);if(cz<SZ-1)nb.push(i+SZ);
 const roadAdj=nb.some(j=>RW.surface[j]==25);
 for(let y=gy+1;y<top;y++){if(W.has(K(x,y,z)))continue;let t=m;const r=y-gy;
-if((m==3||m==8)&&nb.some(j=>Y0+RW.btop[j]<y)){if(r==1)t=roadAdj?5:6;else if(r%3==2)t=6}
+if(nb.some(j=>Y0+RW.btop[j]<y)){if(r==1&&roadAdj)t=5;else if((r==1||r%3==2)&&((cx+cz)&1)==0)t=6}
 set(x,y,z,t)}
 if(!W.has(K(x,top,z)))set(x,top,z,4);
 if(m==3&&top<47&&nb.length==4&&nb.every(j=>RW.btop[j]>=tp))set(x,top+1,z,4)}}
