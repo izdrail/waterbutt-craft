@@ -117,9 +117,9 @@ q.res({ok:r.status>=200&&r.status<300,status:r.status,json:async()=>JSON.parse(r
 function nfetch(u){return new Promise((res,rej)=>{const id=++window.__twinId;window.__twinQ[id]={res,rej};
 TwinBridge.postMessage(JSON.stringify({id,url:u}));
 setTimeout(()=>{if(window.__twinQ[id]){delete window.__twinQ[id];rej(new Error('native fetch timed out'))}},90000)})}
-async function jfetch(u){const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),30000);
+async function jfetch(u,ms){const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),ms||30000);
 try{const r=await fetch(u,{signal:ctl.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(to)}}
-async function jget(u){if(typeof TwinBridge!=='undefined'){const r=await nfetch(u);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}return jfetch(u)}
+async function jget(u,ms){if(typeof TwinBridge!=='undefined'){const r=await nfetch(u);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}return jfetch(u,ms)}
 async function gunzipB64(b64){const bin=atob(b64),bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
 const st=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));return new Uint8Array(await new Response(st).arrayBuffer())}
 async function unpackWorld(p,pc){if(!p||p.format!=='wbc-world/1'||typeof p.contract!=='string'||p.contract.indexOf('wbc-world/1.')!=0)throw new Error('bad pack format');
@@ -135,9 +135,9 @@ trees:(p.trees||[]),y0:(p.y0|0)||7,addr:p.postcode||pc,nb,widened:0,spawn:null,m
 async function loadWorld(pc){try{const CKP='wbc-pack1|'+pc;let p=null;
 try{const db=await idb();const c=await new Promise((res,rej)=>{const q2=db.transaction('kv').objectStore('kv').get(CKP);q2.onsuccess=()=>res(q2.result);q2.onerror=()=>rej(q2.error)});
 if(c){const o=JSON.parse(c);if(o&&o.at>Date.now()-864e5)p=o.pack}}catch(e){}
-if(!p){p=await jget(WORLDPACK+'?postcode='+encodeURIComponent(pc)+'&size=400');
+if(!p){p=await jget(WORLDPACK+'?postcode='+encodeURIComponent(pc)+'&size=800',55000);
 try{const db=await idb();await new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(JSON.stringify({at:Date.now(),pack:p}),CKP);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){}}
-const w=await unpackWorld(p,pc);if(!w.nb)throw new Error('pack has no buildings');return w}catch(e){return loadOSM(pc)}}
+const w=await unpackWorld(p,pc);if(!w.nb||w.nb<10)throw new Error('pack too sparse ('+w.nb+' buildings)');return w}catch(e){return loadOSM(pc)}}
 async function loadOSM(pc){let j1;try{j1=await jget(PCIO+encodeURIComponent(pc))}catch(e){throw new Error('Postcode lookup failed ('+e.message+').')}
 if(!j1.result)throw new Error('Postcode not found.');
 const lat=j1.result.latitude,lon=j1.result.longitude;

@@ -267,7 +267,7 @@ function makePack() {
     encoding: 'gzip+base64',
     ground: b64gz(ground), surface: b64gz(surface), btop: b64gz(btop), bmat: b64gz(bmat),
     voidmask: b64gz(new Uint8Array(n)), trees: [[40, 40, 5]],
-    meta: { provenance: { terrain: 'measured (EA LiDAR DTM)', buildings: { lidar: 1, 'osm-tag': 0, estimate: 2 } },
+    meta: { provenance: { terrain: 'measured (EA LiDAR DTM)', buildings: { lidar: 8, 'osm-tag': 1, estimate: 2 } },
             warnings: [], attribution: ['EA', 'OSM', 'postcodes.io'] },
   };
 }
@@ -290,7 +290,7 @@ test('loadWorld serves the LiDAR pack when the worldpack route answers', async (
   assert.equal(w.btop[21 * 100 + 21], 8);
   assert.equal(w.bmat[21 * 100 + 21], 3);
   assert.deepEqual(w.trees, [[40, 40, 5]]);
-  assert.equal(w.nb, 3, 'building count from pack provenance');
+  assert.equal(w.nb, 11, 'building count from pack provenance');
   assert.ok(!s.__calls.some(u => u.includes('postcodes.io')), 'pack path skips postcodes.io + Overpass');
 });
 
@@ -332,12 +332,12 @@ test('a malformed pack falls back to the client builder too', async () => {
   assert.equal(w.fromPack, undefined);
 });
 
-test('a pack with zero buildings falls back to the client builder', async () => {
+test('a sparse pack (<10 buildings) falls back to the client builder', async () => {
   const s = makeSandbox();
   s.fetch = async (u) => {
     s.__calls.push(u);
     if (u.startsWith('https://worldpack.')) {
-      const p = makePack(); p.meta.provenance.buildings = { lidar: 0, 'osm-tag': 0, estimate: 0 };
+      const p = makePack(); p.meta.provenance.buildings = { lidar: 3, 'osm-tag': 0, estimate: 0 };
       return { ok: true, status: 200, json: async () => p };
     }
     if (u.startsWith('https://api.postcodes.io/')) return { ok: true, status: 200, json: async () => postcodeResp };
