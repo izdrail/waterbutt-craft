@@ -132,12 +132,25 @@ const nb=(prov.lidar|0)+(prov['osm-tag']|0)+(prov.estimate|0);
 return{size:SZ,ox:SZ>>1,oz:SZ>>1,ground:new Int16Array(gnd.buffer,gnd.byteOffset,n),surface:new Uint8Array(sf.buffer,sf.byteOffset,n),
 btop:new Int16Array(bt.buffer,bt.byteOffset,n),bmat:new Uint8Array(bm.buffer,bm.byteOffset,n),
 trees:(p.trees||[]),y0:(p.y0|0)||7,addr:p.postcode||pc,nb,widened:0,spawn:null,marker:null,spawnMoved:0,packMeta:meta,fromPack:true}}
+function relocateSpawn(w){const SZ=w.size,c0=SZ>>1;let bx=-1,bz=0,bd=1e9;
+for(let z=0;z<SZ;z++)for(let x=0;x<SZ;x++)if(w.btop[z*SZ+x]){const d=(x-c0)*(x-c0)+(z-c0)*(z-c0);if(d<bd){bd=d;bx=x;bz=z}}
+if(bx<0||bd<=1600)return w;
+const free2=(x,z)=>x>=3&&z>=3&&x<SZ-3&&z<SZ-3&&!w.btop[z*SZ+x]&&w.surface[z*SZ+x]!=22;
+let fx=-1,fz=0;
+outer:for(let r=2;r<60;r++)for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){if(Math.max(Math.abs(dx),Math.abs(dz))!=r)continue;
+const x=bx+dx,z=bz+dz;if(free2(x,z)&&free2(x+1,z)&&free2(x,z+1)&&free2(x+1,z+1)){fx=x;fz=z;break outer}}
+if(fx>=0){w.spawn={sx:fx-c0,sz:fz-c0,g0:(w.y0||0)+(w.ground?w.ground[fz*SZ+fx]|0:0),yaw:Math.atan2(-(bx-fx),-(bz-fz))};
+w.spawnMoved=Math.round(Math.hypot(fx-c0,fz-c0));
+let mx=c0,mz=c0;
+if(!free2(c0,c0)){outer2:for(let r=1;r<12;r++)for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){if(Math.max(Math.abs(dx),Math.abs(dz))!=r)continue;if(free2(c0+dx,c0+dz)){mx=c0+dx;mz=c0+dz;break outer2}}}
+w.marker=[mx,mz]}
+return w}
 async function loadWorld(pc){try{const CKP='wbc-pack1|'+pc;let p=null;
 try{const db=await idb();const c=await new Promise((res,rej)=>{const q2=db.transaction('kv').objectStore('kv').get(CKP);q2.onsuccess=()=>res(q2.result);q2.onerror=()=>rej(q2.error)});
 if(c){const o=JSON.parse(c);if(o&&o.at>Date.now()-864e5)p=o.pack}}catch(e){}
 if(!p){p=await jget(WORLDPACK+'?postcode='+encodeURIComponent(pc)+'&size=800',55000);
 try{const db=await idb();await new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(JSON.stringify({at:Date.now(),pack:p}),CKP);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){}}
-const w=await unpackWorld(p,pc);if(!w.nb||w.nb<10)throw new Error('pack too sparse ('+w.nb+' buildings)');return w}catch(e){return loadOSM(pc)}}
+const w=await unpackWorld(p,pc);if(!w.nb||w.nb<10)throw new Error('pack too sparse ('+w.nb+' buildings)');return relocateSpawn(w)}catch(e){return loadOSM(pc)}}
 async function loadOSM(pc){let j1;try{j1=await jget(PCIO+encodeURIComponent(pc))}catch(e){throw new Error('Postcode lookup failed ('+e.message+').')}
 if(!j1.result)throw new Error('Postcode not found.');
 const lat=j1.result.latitude,lon=j1.result.longitude;
@@ -184,25 +197,13 @@ const poly=e.geometry.map(g=>toXY(g.lat,g.lon)),xs=poly.map(q2=>q2[0]),zs=poly.m
 for(let z=Math.max(0,Math.min(...zs));z<=Math.min(SZ-1,Math.max(...zs));z++)for(let x=Math.max(0,Math.min(...xs));x<=Math.min(SZ-1,Math.max(...xs));x++)
 if(pipoly(x+.5,z+.5,poly)&&surface[z*SZ+x]!=22){btop[z*SZ+x]=top;bmat[z*SZ+x]=m}}
 for(const e of nodes){const tg=e.tags||{};if(tg.natural!='tree'||trees.length>=300)continue;const[x,z]=toXY(e.lat,e.lon);if(inb(x,z))trees.push([x,z,5])}
-const c0=SZ>>1;let bx=-1,bz=0,bd=1e9;
-for(let z=0;z<SZ;z++)for(let x=0;x<SZ;x++)if(btop[z*SZ+x]){const d=(x-c0)*(x-c0)+(z-c0)*(z-c0);if(d<bd){bd=d;bx=x;bz=z}}
-let spawn=null,marker=null,moved=0;
-if(bx>=0&&bd>1600){const free2=(x,z)=>x>=3&&z>=3&&x<SZ-3&&z<SZ-3&&!btop[z*SZ+x]&&surface[z*SZ+x]!=22;
-let fx=-1,fz=0;
-outer:for(let r=2;r<60;r++)for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){if(Math.max(Math.abs(dx),Math.abs(dz))!=r)continue;
-const x=bx+dx,z=bz+dz;if(free2(x,z)&&free2(x+1,z)&&free2(x,z+1)&&free2(x+1,z+1)){fx=x;fz=z;break outer}}
-if(fx>=0){spawn={sx:fx-c0,sz:fz-c0,yaw:Math.atan2(-(bx-fx),-(bz-fz))};
-moved=Math.round(Math.hypot(fx-c0,fz-c0));
-let mx=c0,mz=c0;
-if(!free2(c0,c0)){outer2:for(let r=1;r<12;r++)for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){if(Math.max(Math.abs(dx),Math.abs(dz))!=r)continue;if(free2(c0+dx,c0+dz)){mx=c0+dx;mz=c0+dz;break outer2}}}
-marker=[mx,mz]}}
-return{size:SZ,ox,oz,ground,surface,btop,bmat,trees,addr,nb,widened,spawn,marker,spawnMoved:moved}}
+return relocateSpawn({size:SZ,ox,oz,ground,surface,btop,bmat,trees,addr,nb,widened,spawn:null,marker:null,spawnMoved:0})}
 function genRW(a,b){const SZ=RW.size,Y0=RW.y0||0;for(let lx=0;lx<16;lx++)for(let lz=0;lz<16;lz++){const x=a*16+lx,z=b*16+lz,cx=x+RW.ox,cz=z+RW.oz;if(cx<0||cz<0||cx>=SZ||cz>=SZ)continue;const i=cz*SZ+cx,sf=RW.surface[i],gy=Y0+(RW.ground?RW.ground[i]:0);
 for(let y=gy;y>=gy-5;y--)if(!W.has(K(x,y,z)))set(x,y,z,y==gy?(sf==22?2:sf):y>gy-4?2:9);
 if(sf==22&&!W.has(K(x,gy+1,z)))set(x,gy+1,z,22);
 const tp=RW.btop[i];if(tp>0){const m=RW.bmat[i]||3,top=Y0+tp;for(let y=gy+1;y<top;y++)if(!W.has(K(x,y,z)))set(x,y,z,m);if(!W.has(K(x,top,z)))set(x,top,z,4)}}
 hs=((a*73856093)^(b*19349663))>>>0||1;for(const tr of RW.trees){const x=tr[0]-RW.ox,z=tr[1]-RW.oz;if(x>>4==a&&z>>4==b){const lxx=x&15,lzz=z&15;if(lxx>=2&&lxx<=13&&lzz>=2&&lzz<=13){const tgy=(RW.y0||0)+(RW.ground?RW.ground[tr[1]*SZ+tr[0]]||0:0);tree2(x,tgy,z,4+(rnd()*2|0))}}}
-if(RW.marker){const[mx,mz]=RW.marker,x=mx-RW.ox,z=mz-RW.oz;if(x>>4==a&&z>>4==b)for(let y=1;y<=6;y++)if(!W.has(K(x,y,z)))set(x,y,z,y<6?3:4)}}
+if(RW.marker){const[mx,mz]=RW.marker,x=mx-RW.ox,z=mz-RW.oz;if(x>>4==a&&z>>4==b){const mgy=(RW.y0||0)+(RW.ground?RW.ground[mz*SZ+mx]||0:0);for(let y=mgy+1;y<=mgy+6;y++)if(!W.has(K(x,y,z)))set(x,y,z,y<mgy+6?3:4)}}}
 function findSpawnOSM(w){const S0=w.size,c0=S0>>1;const free=(x,z)=>x>=0&&z>=0&&x<S0&&z<S0&&!w.btop[z*S0+x]&&w.surface[z*S0+x]!=22;
 const yawTo=(x,z)=>{let best=0,bd=-1;for(let a=0;a<8;a++){const dx=Math.round(Math.cos(a*Math.PI/4)),dz=Math.round(Math.sin(a*Math.PI/4));let d=0;
 for(let r=1;r<60;r++){const ax=x+dx*r,az=z+dz*r;if(ax<0||az<0||ax>=S0||az>=S0||w.btop[az*S0+ax])break;d=r}
@@ -535,7 +536,7 @@ ov.onclick=null;ov.firstElementChild.innerHTML='Loading '+RWQ.replace(/</g,'')+'
 (async()=>{try{const w=await loadWorld(RWQ);RW=w;
 const sp=w.spawn||findSpawnOSM(w);SP.x=sp.sx;SP.y=(sp.g0||0)+2;SP.z=sp.sz;P.x=SP.x;P.y=SP.y;P.z=SP.z;P.yaw=sp.yaw!=null?sp.yaw:Math.PI;P.pitch=-.1;
 if(w.fromPack){const pv=(w.packMeta&&w.packMeta.provenance&&w.packMeta.provenance.buildings)||{},lid=pv.lidar|0,osm=pv['osm-tag']|0,est=pv.estimate|0;
-RW.stline=w.addr+' \u00b7 '+w.nb+' buildings ('+lid+' LiDAR-measured'+(osm?', '+osm+' from map tags':'')+(est?', '+est+' estimated':'')+') \u00b7 real terrain from Environment Agency LiDAR'}else{
+RW.stline=w.addr+' \u00b7 '+w.nb+' buildings ('+lid+' LiDAR-measured'+(osm?', '+osm+' from map tags':'')+(est?', '+est+' estimated':'')+') \u00b7 real terrain from Environment Agency LiDAR'+(w.spawnMoved?' \u00b7 spawn moved ~'+w.spawnMoved+'m to the houses \u00b7 the pole marks the postcode':'')}else{
 RW.stline=RW.addr+' \u00b7 '+RW.nb+' mapped buildings'+(RW.widened?' \u00b7 widened to '+RW.widened+'m to find houses':'')+(RW.spawnMoved?' \u00b7 spawn moved ~'+RW.spawnMoved+'m to the houses \u00b7 the pole marks the postcode':'')+' \u00b7 digital twin from OpenStreetMap (heights mostly estimated, terrain flat)'}
 const at=$('attr');at.style.display='block';at.innerHTML=w.fromPack?'Neighbourhood \u00a9 <a style=color:#9cf href="https://www.openstreetmap.org/copyright" target=_blank>OpenStreetMap</a> contributors (ODbL) \u00b7 terrain + building heights: <a style=color:#9cf href="https://environment.data.gov.uk" target=_blank>Environment Agency LiDAR</a> (OGL) \u00b7 postcode: postcodes.io':'Neighbourhood \u00a9 <a style=color:#9cf href="https://www.openstreetmap.org/copyright" target=_blank>OpenStreetMap</a> contributors (ODbL) \u00b7 postcode: postcodes.io \u00b7 heights mostly estimated \u00b7 flat terrain';
 ov.firstElementChild.innerHTML=(IS_TOUCH?'Tap':'Click')+' to play<small>'+RW.stline+'</small>';ov.onclick=ovClick;load()}catch(e){ov.firstElementChild.innerHTML='Could not load that place<small>'+((e&&e.message)||e)+' \u2014 <u id=retry1 style=cursor:pointer>retry</u> \u00b7 <u id=back1 style=cursor:pointer>back to the demo world</u></small>';const b=$('back1');if(b)b.onclick=()=>location.search='';const r2=$('retry1');if(r2)r2.onclick=()=>location.reload()}})()}

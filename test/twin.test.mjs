@@ -373,3 +373,28 @@ test('genRW renders pack terrain: real ground heights, walls from ground to top'
   const sp = s.findSpawnOSM(w);
   assert.equal(sp.g0, 7 + w.ground[(sp.sz + w.oz) * w.size + (sp.sx + w.ox)], 'spawn y tracks terrain');
 });
+
+test('pack worlds relocate spawn to the houses when the centre is a field', async () => {
+  const s = makeSandbox();
+  s.fetch = async (u) => {
+    s.__calls.push(u);
+    if (u.startsWith('https://worldpack.')) {
+      const p = makePack();
+      const SZ = 100, n = SZ * SZ;
+      const btop = new Int16Array(n), bmat = new Uint8Array(n);
+      for (let z = 8; z < 12; z++) for (let x = 8; x < 12; x++) { btop[z * SZ + x] = 8; bmat[z * SZ + x] = 3; }
+      p.btop = b64gz(btop); p.bmat = b64gz(bmat);  // houses ~57 cells from centre
+      return { ok: true, status: 200, json: async () => p };
+    }
+    if (u.startsWith('https://api.postcodes.io/')) return { ok: true, status: 200, json: async () => postcodeResp };
+    if (u.includes('/api/interpreter')) return { ok: true, status: 200, json: async () => overpass };
+    throw new Error('unexpected fetch ' + u);
+  };
+  const w = await s.loadWorld('TE1 1ST');
+  assert.ok(w.spawn, 'relocated spawn set');
+  assert.ok(w.spawnMoved > 20, 'moved toward the building');
+  assert.equal(JSON.stringify(w.marker), '[50,50]', 'pole marks the postcode cell');
+  assert.equal(w.spawn.g0, 7 + w.ground[(w.spawn.sz + w.oz) * w.size + (w.spawn.sx + w.ox)],
+    'relocated spawn height tracks terrain');
+  assert.equal(w.btop[(w.spawn.sz + w.oz) * w.size + (w.spawn.sx + w.ox)], 0, 'spawn cell is free');
+});
