@@ -145,12 +145,15 @@ let mx=c0,mz=c0;
 if(!free2(c0,c0)){outer2:for(let r=1;r<12;r++)for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){if(Math.max(Math.abs(dx),Math.abs(dz))!=r)continue;if(free2(c0+dx,c0+dz)){mx=c0+dx;mz=c0+dz;break outer2}}}
 w.marker=[mx,mz]}
 return w}
-async function loadWorld(pc){try{const CKP='wbc-pack1|'+pc;let p=null;
+function normPC(pc){const m=/^([A-Za-z]{1,2}\d[A-Za-z\d]?)\s*(\d[A-Za-z]{2})$/.exec((pc||'').trim());return m?m[1].toUpperCase()+' '+m[2].toUpperCase():pc}
+async function loadWorld(pc){pc=normPC(pc);try{const CKP='wbc-pack1|'+pc;let p=null;
 try{const db=await idb();const c=await new Promise((res,rej)=>{const q2=db.transaction('kv').objectStore('kv').get(CKP);q2.onsuccess=()=>res(q2.result);q2.onerror=()=>rej(q2.error)});
 if(c){const o=JSON.parse(c);if(o&&o.at>Date.now()-864e5)p=o.pack}}catch(e){}
-if(!p){p=await jget(WORLDPACK+'?postcode='+encodeURIComponent(pc)+'&size=800',55000);
+if(!p){if(typeof document!=='undefined'){const sm=document.querySelector('#ov small');if(sm)sm.textContent='building your postcode from LiDAR + OpenStreetMap - first load can take a minute'}
+p=await jget(WORLDPACK+'?postcode='+encodeURIComponent(pc)+'&size=800',55000);
 try{const db=await idb();await new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(JSON.stringify({at:Date.now(),pack:p}),CKP);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){}}
-const w=await unpackWorld(p,pc);if(!w.nb||w.nb<10)throw new Error('pack too sparse ('+w.nb+' buildings)');return relocateSpawn(w)}catch(e){return loadOSM(pc)}}
+const w=await unpackWorld(p,pc);if(!w.nb||w.nb<10)throw new Error('pack too sparse ('+w.nb+' buildings)');return relocateSpawn(w)}catch(e){if(typeof document!=='undefined'){const sm=document.querySelector('#ov small');if(sm)sm.textContent='LiDAR pack unavailable here - drawing from OpenStreetMap instead'}
+return loadOSM(pc)}}
 async function loadOSM(pc){let j1;try{j1=await jget(PCIO+encodeURIComponent(pc))}catch(e){throw new Error('Postcode lookup failed ('+e.message+').')}
 if(!j1.result)throw new Error('Postcode not found.');
 const lat=j1.result.latitude,lon=j1.result.longitude;

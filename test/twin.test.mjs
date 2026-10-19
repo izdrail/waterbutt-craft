@@ -401,3 +401,17 @@ test('pack worlds relocate spawn to the houses when the centre is a field', asyn
     'relocated spawn height tracks terrain');
   assert.equal(w.btop[(w.spawn.sz + w.oz) * w.size + (w.spawn.sx + w.ox)], 0, 'spawn cell is free');
 });
+
+test('spaceless postcodes are normalised before the pack request', async () => {
+  const s = makeSandbox(); s.fetch = fetchPack(s);
+  await s.loadWorld('SS120AX');
+  const u = s.__calls.find(u => u.startsWith('https://worldpack.'));
+  assert.ok(u.includes('postcode=SS12%200AX'), 'pack request uses the spaced form');
+});
+
+test('normPC leaves already-spaced and non-postcodes alone', async () => {
+  const s = makeSandbox(); s.fetch = fetchOk(s);
+  assert.equal(s.normPC('ss12 0ax'), 'SS12 0AX');
+  assert.equal(s.normPC('E8 3PN'), 'E8 3PN');
+  assert.equal(s.normPC('not a place'), 'not a place');
+});
