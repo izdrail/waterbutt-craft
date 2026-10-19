@@ -467,3 +467,40 @@ test('cold pack: OSM fallback loads, one background retry stashes the LiDAR pack
   const w2 = await s.loadWorld('TE1 1ST');
   assert.equal(w2.fromPack, true, 'reload picks up the LiDAR twin');
 });
+
+test('historical postcode save cannot override the relocated building start', () => {
+  const s = makeSandbox(), size = 240, c = size >> 1;
+  const w = { size, fromPack: true, y0: 7, ground: new Int16Array(size * size),
+    surface: new Uint8Array(size * size), btop: new Int16Array(size * size) };
+  w.btop[c * size + c + 90] = 12;
+  s.__w = w;
+  s.__pose = { x: 0, y: 9, z: 0, yaw: Math.PI, pitch: -.1 };
+  assert.equal(vm.runInContext('usablePlacePose(__w,__pose,null)', s), false);
+  s.__pose.x = 75;
+  assert.equal(vm.runInContext('usablePlacePose(__w,__pose,null)', s), true);
+});
+
+test('current-version exploration is preserved, but invalid and changed-world poses recover', () => {
+  const s = makeSandbox(), size = 160;
+  s.__w = { size, fromPack: true, y0: 7, ground: new Int16Array(size * size),
+    surface: new Uint8Array(size * size), btop: new Int16Array(size * size) };
+  s.__pose = { x: 0, y: 9, z: 0, yaw: 0, pitch: 0 };
+  vm.runInContext('savedContext=placeContext(__w)', s);
+  assert.equal(vm.runInContext('usablePlacePose(__w,__pose,savedContext)', s), true, 'deliberate current-version field exploration');
+  for (const p of [{ ...s.__pose, x: NaN }, { ...s.__pose, y: -8 }, { ...s.__pose, x: 900 }]) {
+    s.__bad = p;
+    assert.equal(vm.runInContext('usablePlacePose(__w,__bad,savedContext)', s), false);
+  }
+  s.__w.y0 = 8;
+  assert.equal(vm.runInContext('usablePlacePose(__w,__pose,savedContext)', s), false, 'world height basis changed');
+});
+
+test('return-to-buildings control and restore preserve edits without erasing storage', () => {
+  assert.ok(html.includes('id="find-buildings"'));
+  assert.ok(html.includes('await load()'));
+  const loadBody = html.split('async function load(){')[1].split('if(!RWQ)load();')[0];
+  assert.ok(loadBody.includes('!usablePlacePose(RW,o.P,o.placeContext)'));
+  assert.ok(loadBody.includes('if(o.P&&!recover)Object.assign(P,o.P)'));
+  assert.ok(loadBody.includes('if(o.edits)for(const[k,t]of o.edits)'));
+  assert.ok(!loadBody.includes('clear()') && !loadBody.includes('removeItem'));
+});

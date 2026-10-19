@@ -72,3 +72,20 @@ secrets exist.
 ## Tests
 
 `node --test test/` and `flutter test` (both run in CI on every push/PR).
+
+### Saved real-place camera recovery (0.3.8)
+
+A historical save could overwrite the new building-side spawn after the LiDAR
+world loaded, leaving the player at the postcode in a field while the caption
+still described the calculated spawn. That is not a missing-building mesh:
+buildings beyond the streamed chunk radius/fog are not visible from that pose.
+
+Real-place saves now carry a source/size/height-basis pose version. Invalid or
+legacy positions far from buildings recover to the building start while saved
+edits and simulation progress remain. Compatible intentional exploration is
+retained. **Find buildings** is available before play and during play for manual
+recovery. The initial relocated view has a ten-metre building setback rather
+than a three-metre wall close-up. This is a camera/viewpoint repair, not a new
+building dataset, surveyed facade model or a database migration. No stored save
+is cleared. Service-worker asset cache advances to v8; online navigation remains
+network-first.

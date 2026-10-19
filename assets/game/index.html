@@ -44,7 +44,8 @@ body.touch #help{display:none}body.touch #p{width:208px;font-size:12px}
 <div class="m">Down the drain<i><u id="b2"></u></i></div>
 <div class="m">River health<i><u id="b3"></u></i></div><div id="st"></div>
 <div class="bt"><button id="bs">Standard (N)</button><button id="bl">Leaky (N)</button></div><div class="bt" style="margin-top:6px"><button id="bg">Guide (H)</button><button id="bk">Storm (T)</button><button id="bL">Storm Lab (L)</button></div><div class="bt" style="margin-top:6px"><button id="bp">Real place (P)</button></div></div>
-<div id="lb"></div><div id="hb"></div><div id="msg"></div><div id="cx"></div>
+<div id="lb"></div><button id="find-buildings" style="display:none;position:fixed;left:12px;top:12px;z-index:6;padding:10px 14px;border:0;border-radius:7px;background:#3a6fb0;color:#fff;font:inherit;cursor:pointer">Find buildings</button>
+<div id="hb"></div><div id="msg"></div><div id="cx"></div>
 <div id="help">WASD move · Space jump · Mouse look (arrows too)<br>Click break · Right-click place · 1-5 blocks<br>R rain · N leaky · E empty butt · X x-ray · F fly<br>G god mode: noclip flight, wheel = speed, Space/Shift = up/down<br>Right-click the door, toilets, taps, shower and washer to use the water</div>
 <div id="attr"></div>
 <div id='place' class='md'><div class='mb'><h3>Visit a real place (UK)</h3><p>Type a UK postcode and the game rebuilds that neighbourhood as a digital twin: real building outlines, roads, water and trees from OpenStreetMap, located with postcodes.io. Building heights are real only where mappers recorded them - most are estimates. Terrain is flat in this version (measured LiDAR terrain needs the server builder).</p><p><input id='pc' placeholder='e.g. SS12 0AX' inputmode='text' autocomplete='postal-code'> <button id='pgo'>Go</button> <button id='pdemo' style='display:none'>Back to demo world</button></p><p id='pst' style='color:#9ab'></p><p><small>Needs internet for the lookup. Storm and Storm Lab stay in the demo world in this version.</small></p><button id='x3'>Close (Esc)</button></div></div>
@@ -138,16 +139,33 @@ if(bx<0||bd<=1600)return w;
 const free2=(x,z)=>x>=3&&z>=3&&x<SZ-3&&z<SZ-3&&!w.btop[z*SZ+x]&&w.surface[z*SZ+x]!=22;
 let ax=bx,az=bz,rx=-1,rz=0,rd=1e9;
 for(let z=0;z<SZ;z++)for(let x=0;x<SZ;x++)if(w.surface[z*SZ+x]==25){const d=(x-bx)*(x-bx)+(z-bz)*(z-bz);if(d<rd){rd=d;rx=x;rz=z}}
-if(rx>=0&&rd<=2500){const L=Math.sqrt(rd)||1;ax=bx+Math.round((rx-bx)/L*6);az=bz+Math.round((rz-bz)/L*6)}
-let fx=-1,fz=0;const r0=(ax==bx&&az==bz)?4:2;
+if(rx>=0&&rd<=2500){const L=Math.sqrt(rd)||1;ax=bx+Math.round((rx-bx)/L*16);az=bz+Math.round((rz-bz)/L*16)}
+let fx=-1,fz=0;const r0=(ax==bx&&az==bz)?12:0;
+const setback=(x,z)=>{for(let dz=-10;dz<=10;dz++)for(let dx=-10;dx<=10;dx++)if(x+dx>=0&&z+dz>=0&&x+dx<SZ&&z+dz<SZ&&dx*dx+dz*dz<100&&w.btop[(z+dz)*SZ+x+dx])return false;return true};
 outer:for(let r=r0;r<64;r++)for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){if(Math.max(Math.abs(dx),Math.abs(dz))!=r)continue;
-const x=ax+dx,z=az+dz;if(free2(x,z)&&free2(x+1,z)&&free2(x,z+1)&&free2(x+1,z+1)){fx=x;fz=z;break outer}}
+const x=ax+dx,z=az+dz;if(free2(x,z)&&free2(x+1,z)&&free2(x,z+1)&&free2(x+1,z+1)&&setback(x,z)){fx=x;fz=z;break outer}}
 if(fx>=0){w.spawn={sx:fx-c0,sz:fz-c0,g0:(w.y0||0)+(w.ground?w.ground[fz*SZ+fx]|0:0),yaw:Math.atan2(-(bx-fx),-(bz-fz))};
 w.spawnMoved=Math.round(Math.hypot(fx-c0,fz-c0));
 let mx=c0,mz=c0;
 if(!free2(c0,c0)){outer2:for(let r=1;r<12;r++)for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){if(Math.max(Math.abs(dx),Math.abs(dz))!=r)continue;if(free2(c0+dx,c0+dz)){mx=c0+dx;mz=c0+dz;break outer2}}}
 w.marker=[mx,mz]}
 return w}
+// Saved player poses predate relocated/terrain-aware starts. Recover only incompatible or
+// invalid poses, keeping edits and simulation progress. Current-version deliberate exploration stays.
+const PLACE_POSE_VERSION=2;
+function placeContext(w){return{version:PLACE_POSE_VERSION,source:w.fromPack?'lidar-pack':'osm-flat',size:w.size,y0:w.y0||0}}
+function usablePlacePose(w,p,context){
+if(!p||!['x','y','z','yaw','pitch'].every(k=>Number.isFinite(p[k])))return false;
+const c=w.size>>1,x=Math.round(p.x)+c,z=Math.round(p.z)+c;
+if(x<2||z<2||x>=w.size-2||z>=w.size-2)return false;
+const i=z*w.size+x,g=(w.y0||0)+(w.ground?w.ground[i]|0:0);
+if(w.surface[i]==22||w.btop[i]||p.y<g||p.y>g+30)return false;
+const expected=placeContext(w),compatible=context&&Object.keys(expected).every(k=>context[k]===expected[k]);
+if(compatible)return true;
+// Old saves at the postcode are outside the rendered neighbourhood; do not restore them.
+for(let dz=-40;dz<=40;dz++)for(let dx=-40;dx<=40;dx++){const ax=x+dx,az=z+dz;
+if(ax>=0&&az>=0&&ax<w.size&&az<w.size&&dx*dx+dz*dz<=1600&&w.btop[az*w.size+ax])return true}
+return false}
 function normPC(pc){const m=/^([A-Za-z]{1,2}\d[A-Za-z\d]?)\s*(\d[A-Za-z]{2})$/.exec((pc||'').trim());return m?m[1].toUpperCase()+' '+m[2].toUpperCase():pc}
 async function loadWorld(pc){pc=normPC(pc);try{const CKP='wbc-pack1|'+pc;let p=null;
 try{const db=await idb();const c=await new Promise((res,rej)=>{const q2=db.transaction('kv').objectStore('kv').get(CKP);q2.onsuccess=()=>res(q2.result);q2.onerror=()=>rej(q2.error)});
@@ -460,17 +478,19 @@ let mx=d.x?(x+sx*.5-o.x)/d.x:1e9,my=d.y?(y+sy*.5-o.y)/d.y:1e9,mz=d.z?(z+sz*.5-o.
 for(let i=0;i<260;i++){if(W.has(K(x,y,z)))return{c:[x,y,z],p:[px,py,pz]};px=x;py=y;pz=z;
 if(mx<my&&mx<mz){if(mx>RC())break;x+=sx;mx+=tx}else if(my<mz){if(my>RC())break;y+=sy;my+=ty}else{if(mz>RC())break;z+=sz;mz+=tz}}return null}
 function RC(){return P.god?64:6}
+function goToBuildings(){if(!RW)return;const sp=RW.spawn||findSpawnOSM(RW);SP.x=sp.sx;SP.y=(sp.g0||0)+2;SP.z=sp.sz;Object.assign(P,{x:SP.x,y:SP.y,z:SP.z,yaw:sp.yaw!=null?sp.yaw:Math.PI,pitch:-.1,vx:0,vy:0,vz:0,fly:false,god:false});fc=0;dirty=1;toast('Returned to the buildings. Saved edits and progress kept.')}
+$('find-buildings').onclick=goToBuildings;
 
 // ---- izdrail PWA pass: persistence, pause-on-hide, touch controls
 const edits=new Map();let dirty=0,paused=false,tF=0,tS=0;
 const SVK0='wbc-save-1',svk=()=>SVK0+(RWQ?'|'+RWQ:'');
 function idb(){return new Promise((res,rej)=>{try{const q=indexedDB.open('waterbutt-craft',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}catch(e){rej(e)}})}
-function snap(){return JSON.stringify({v:1,at:Date.now(),edits:[...edits],S:{...S},P:{x:P.x,y:P.y,z:P.z,yaw:P.yaw,pitch:P.pitch,fly:P.fly,god:P.god,sp:P.sp},PL:(({q,...o})=>o)(PL)})}
+function snap(){return JSON.stringify({v:1,placeContext:RW?placeContext(RW):null,at:Date.now(),edits:[...edits],S:{...S},P:{x:P.x,y:P.y,z:P.z,yaw:P.yaw,pitch:P.pitch,fly:P.fly,god:P.god,sp:P.sp},PL:(({q,...o})=>o)(PL)})}
 async function save(){try{const d=snap();try{const db=await idb();await new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(d,svk());tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){localStorage.setItem(svk(),d)}dirty=0}catch(e){}}
 async function load(){try{let d=null;try{const db=await idb();d=await new Promise((res,rej)=>{const q=db.transaction('kv').objectStore('kv').get(svk());q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}catch(e){d=localStorage.getItem(svk())}
-if(!d)return;const o=JSON.parse(d);if(o.P)Object.assign(P,o.P);if(o.S)Object.assign(S,o.S);if(o.PL){Object.assign(PL,o.PL);PL.q=qual()}
+if(!d)return;const o=JSON.parse(d);const recover=RW&&!usablePlacePose(RW,o.P,o.placeContext);if(o.P&&!recover)Object.assign(P,o.P);if(recover)RW.restoredAtBuildings=true;if(o.S)Object.assign(S,o.S);if(o.PL){Object.assign(PL,o.PL);PL.q=qual()}
 if(o.edits)for(const[k,t]of o.edits){edits.set(k,t);const y=k%64-16,r=Math.floor(k/64),z=r%131072-65536,x=Math.floor(r/131072)-65536;if(t)set(x,y,z,t);else del(x,y,z)}
-CH.forEach(c=>{c.d=1});ui();toast('World restored from your last save.')}catch(e){}}
+CH.forEach(c=>{c.d=1});ui();toast(recover?'Saved progress kept. Returned to the buildings because the old position was outside the neighbourhood.':'World restored from your last save.')}catch(e){}}
 if(!RWQ)load();
 document.addEventListener('visibilitychange',()=>{paused=document.hidden;if(paused){save();try{AC&&AC.suspend()}catch(e){}}else{try{AC&&AC.resume()}catch(e){}}});
 addEventListener('pagehide',()=>{save()});
@@ -561,6 +581,6 @@ if(w.fromPack){const pv=(w.packMeta&&w.packMeta.provenance&&w.packMeta.provenanc
 RW.stline=w.addr+' \u00b7 '+w.nb+' buildings ('+lid+' LiDAR-measured'+(osm?', '+osm+' from map tags':'')+(est?', '+est+' estimated':'')+') \u00b7 real terrain from Environment Agency LiDAR'+(w.spawnMoved?' \u00b7 spawn moved ~'+w.spawnMoved+'m to the houses \u00b7 the pole marks the postcode':'')}else{
 RW.stline=RW.addr+' \u00b7 '+RW.nb+' mapped buildings'+(RW.widened?' \u00b7 widened to '+RW.widened+'m to find houses':'')+(RW.spawnMoved?' \u00b7 spawn moved ~'+RW.spawnMoved+'m to the houses \u00b7 the pole marks the postcode':'')+' \u00b7 digital twin from OpenStreetMap (heights mostly estimated, terrain flat)'}
 const at=$('attr');at.style.display='block';at.innerHTML=w.fromPack?'Neighbourhood \u00a9 <a style=color:#9cf href="https://www.openstreetmap.org/copyright" target=_blank>OpenStreetMap</a> contributors (ODbL) \u00b7 terrain + building heights: <a style=color:#9cf href="https://environment.data.gov.uk" target=_blank>Environment Agency LiDAR</a> (OGL) \u00b7 postcode: postcodes.io':'Neighbourhood \u00a9 <a style=color:#9cf href="https://www.openstreetmap.org/copyright" target=_blank>OpenStreetMap</a> contributors (ODbL) \u00b7 postcode: postcodes.io \u00b7 heights mostly estimated \u00b7 flat terrain';
-ov.firstElementChild.innerHTML=(IS_TOUCH?'Tap':'Click')+' to play<small>'+RW.stline+'</small>';ov.onclick=ovClick;load()}catch(e){ov.firstElementChild.innerHTML='Could not load that place<small>'+((e&&e.message)||e)+' \u2014 <u id=retry1 style=cursor:pointer>retry</u> \u00b7 <u id=back1 style=cursor:pointer>back to the demo world</u></small>';const b=$('back1');if(b)b.onclick=()=>location.search='';const r2=$('retry1');if(r2)r2.onclick=()=>location.reload()}})()}
+ov.firstElementChild.innerHTML=(IS_TOUCH?'Tap':'Click')+' to play<small>'+RW.stline+'</small>';ov.onclick=ovClick;$('find-buildings').style.display='block';await load()}catch(e){ov.firstElementChild.innerHTML='Could not load that place<small>'+((e&&e.message)||e)+' \u2014 <u id=retry1 style=cursor:pointer>retry</u> \u00b7 <u id=back1 style=cursor:pointer>back to the demo world</u></small>';const b=$('back1');if(b)b.onclick=()=>location.search='';const r2=$('retry1');if(r2)r2.onclick=()=>location.reload()}})()}
 </script></body></html>
 
