@@ -101,6 +101,9 @@ const W=new Map(),ghost=new Set();
 const RWQ=new URLSearchParams(location.search).get('place');
 let RW=null;const SP={x:4,y:3,z:-9};
 const PCIO='https://api.postcodes.io/postcodes/';
+// Own world-pack service (izdrail): postcode -> LiDAR terrain + measured building
+// heights (wbc-world/1 pack). Tried first; any failure falls back to loadOSM below.
+const WORLDPACK='https://worldpack.izdrail.com/api/v2/terrain/game/world';
 const OVER=['https://overpass-api.de/api/interpreter','https://lz4.overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
 function pipoly(px,pz,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const xi=poly[i][0],zi=poly[i][1],xj=poly[j][0],zj=poly[j][1];
 if((zi>pz)!=(zj>pz)&&px<(xj-xi)*(pz-zi)/(zj-zi)+xi)c=!c}return c}
@@ -117,6 +120,24 @@ setTimeout(()=>{if(window.__twinQ[id]){delete window.__twinQ[id];rej(new Error('
 async function jfetch(u){const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),30000);
 try{const r=await fetch(u,{signal:ctl.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(to)}}
 async function jget(u){if(typeof TwinBridge!=='undefined'){const r=await nfetch(u);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}return jfetch(u)}
+async function gunzipB64(b64){const bin=atob(b64),bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+const st=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));return new Uint8Array(await new Response(st).arrayBuffer())}
+async function unpackWorld(p,pc){if(!p||p.format!=='wbc-world/1'||typeof p.contract!=='string'||p.contract.indexOf('wbc-world/1.')!=0)throw new Error('bad pack format');
+const SZ=p.size|0;if(SZ<100||SZ>800)throw new Error('bad pack size');const n=SZ*SZ;
+if(typeof DecompressionStream==='undefined')throw new Error('no gzip support');
+const gnd=await gunzipB64(p.ground),sf=await gunzipB64(p.surface),bt=await gunzipB64(p.btop),bm=await gunzipB64(p.bmat),vmr=p.voidmask?await gunzipB64(p.voidmask):null;
+if(gnd.length!=n*2||bt.length!=n*2||sf.length!=n||bm.length!=n)throw new Error('pack size mismatch');
+const meta=p.meta||{},prov=(meta.provenance&&meta.provenance.buildings)||{};
+const nb=(prov.lidar|0)+(prov['osm-tag']|0)+(prov.estimate|0);
+return{size:SZ,ox:SZ>>1,oz:SZ>>1,ground:new Int16Array(gnd.buffer,gnd.byteOffset,n),surface:new Uint8Array(sf.buffer,sf.byteOffset,n),
+btop:new Int16Array(bt.buffer,bt.byteOffset,n),bmat:new Uint8Array(bm.buffer,bm.byteOffset,n),
+trees:(p.trees||[]),y0:(p.y0|0)||7,addr:p.postcode||pc,nb,widened:0,spawn:null,marker:null,spawnMoved:0,packMeta:meta,fromPack:true}}
+async function loadWorld(pc){try{const CKP='wbc-pack1|'+pc;let p=null;
+try{const db=await idb();const c=await new Promise((res,rej)=>{const q2=db.transaction('kv').objectStore('kv').get(CKP);q2.onsuccess=()=>res(q2.result);q2.onerror=()=>rej(q2.error)});
+if(c){const o=JSON.parse(c);if(o&&o.at>Date.now()-864e5)p=o.pack}}catch(e){}
+if(!p){p=await jget(WORLDPACK+'?postcode='+encodeURIComponent(pc)+'&size=400');
+try{const db=await idb();await new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(JSON.stringify({at:Date.now(),pack:p}),CKP);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){}}
+return await unpackWorld(p,pc)}catch(e){return loadOSM(pc)}}
 async function loadOSM(pc){let j1;try{j1=await jget(PCIO+encodeURIComponent(pc))}catch(e){throw new Error('Postcode lookup failed ('+e.message+').')}
 if(!j1.result)throw new Error('Postcode not found.');
 const lat=j1.result.latitude,lon=j1.result.longitude;
@@ -176,11 +197,11 @@ let mx=c0,mz=c0;
 if(!free2(c0,c0)){outer2:for(let r=1;r<12;r++)for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){if(Math.max(Math.abs(dx),Math.abs(dz))!=r)continue;if(free2(c0+dx,c0+dz)){mx=c0+dx;mz=c0+dz;break outer2}}}
 marker=[mx,mz]}}
 return{size:SZ,ox,oz,ground,surface,btop,bmat,trees,addr,nb,widened,spawn,marker,spawnMoved:moved}}
-function genRW(a,b){const SZ=RW.size;for(let lx=0;lx<16;lx++)for(let lz=0;lz<16;lz++){const x=a*16+lx,z=b*16+lz,cx=x+RW.ox,cz=z+RW.oz;if(cx<0||cz<0||cx>=SZ||cz>=SZ)continue;const i=cz*SZ+cx,sf=RW.surface[i];
-for(let y=0;y>=-5;y--)if(!W.has(K(x,y,z)))set(x,y,z,y==0?(sf==22?2:sf):y>-4?2:9);
-if(sf==22&&!W.has(K(x,1,z)))set(x,1,z,22);
-const tp=RW.btop[i];if(tp>0){const m=RW.bmat[i]||3;for(let y=1;y<tp;y++)if(!W.has(K(x,y,z)))set(x,y,z,m);if(!W.has(K(x,tp,z)))set(x,tp,z,4)}}
-hs=((a*73856093)^(b*19349663))>>>0||1;for(const tr of RW.trees){const x=tr[0]-RW.ox,z=tr[1]-RW.oz;if(x>>4==a&&z>>4==b){const lxx=x&15,lzz=z&15;if(lxx>=2&&lxx<=13&&lzz>=2&&lzz<=13)tree2(x,0,z,4+(rnd()*2|0))}}
+function genRW(a,b){const SZ=RW.size,Y0=RW.y0||0;for(let lx=0;lx<16;lx++)for(let lz=0;lz<16;lz++){const x=a*16+lx,z=b*16+lz,cx=x+RW.ox,cz=z+RW.oz;if(cx<0||cz<0||cx>=SZ||cz>=SZ)continue;const i=cz*SZ+cx,sf=RW.surface[i],gy=Y0+(RW.ground?RW.ground[i]:0);
+for(let y=gy;y>=gy-5;y--)if(!W.has(K(x,y,z)))set(x,y,z,y==gy?(sf==22?2:sf):y>gy-4?2:9);
+if(sf==22&&!W.has(K(x,gy+1,z)))set(x,gy+1,z,22);
+const tp=RW.btop[i];if(tp>0){const m=RW.bmat[i]||3,top=Y0+tp;for(let y=gy+1;y<top;y++)if(!W.has(K(x,y,z)))set(x,y,z,m);if(!W.has(K(x,top,z)))set(x,top,z,4)}}
+hs=((a*73856093)^(b*19349663))>>>0||1;for(const tr of RW.trees){const x=tr[0]-RW.ox,z=tr[1]-RW.oz;if(x>>4==a&&z>>4==b){const lxx=x&15,lzz=z&15;if(lxx>=2&&lxx<=13&&lzz>=2&&lzz<=13){const tgy=(RW.y0||0)+(RW.ground?RW.ground[tr[1]*SZ+tr[0]]||0:0);tree2(x,tgy,z,4+(rnd()*2|0))}}}
 if(RW.marker){const[mx,mz]=RW.marker,x=mx-RW.ox,z=mz-RW.oz;if(x>>4==a&&z>>4==b)for(let y=1;y<=6;y++)if(!W.has(K(x,y,z)))set(x,y,z,y<6?3:4)}}
 function findSpawnOSM(w){const S0=w.size,c0=S0>>1;const free=(x,z)=>x>=0&&z>=0&&x<S0&&z<S0&&!w.btop[z*S0+x]&&w.surface[z*S0+x]!=22;
 const yawTo=(x,z)=>{let best=0,bd=-1;for(let a=0;a<8;a++){const dx=Math.round(Math.cos(a*Math.PI/4)),dz=Math.round(Math.sin(a*Math.PI/4));let d=0;
@@ -188,8 +209,8 @@ for(let r=1;r<60;r++){const ax=x+dx*r,az=z+dz*r;if(ax<0||az<0||ax>=S0||az>=S0||w
 if(d>bd){bd=d;best=Math.atan2(-dx,-dz)}}
 return best};
 for(let r=0;r<S0/2;r++)for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){if(Math.max(Math.abs(dx),Math.abs(dz))!=r)continue;
-if(free(c0+dx,c0+dz)&&free(c0+dx+1,c0+dz)&&free(c0+dx,c0+dz+1)&&free(c0+dx+1,c0+dz+1))return{sx:dx,sz:dz,g0:0,yaw:yawTo(c0+dx,c0+dz)}}
-return{sx:0,sz:0,g0:0}}
+if(free(c0+dx,c0+dz)&&free(c0+dx+1,c0+dz)&&free(c0+dx,c0+dz+1)&&free(c0+dx+1,c0+dz+1))return{sx:dx,sz:dz,g0:(w.y0||0)+(w.ground?w.ground[(c0+dz)*S0+(c0+dx)]|0:0),yaw:yawTo(c0+dx,c0+dz)}}
+return{sx:0,sz:0,g0:(w.y0||0)+(w.ground?w.ground[c0*S0+c0]|0:0)}}
 const K=(x,y,z)=>((x+65536)*131072+(z+65536))*64+(y+16),CH=new Map(),GEN=new Set(),RD=4,cid=(x,z)=>(x>>4)+','+(z>>4);
 function set(x,y,z,t){const k=K(x,y,z);W.set(k,t);const id=cid(x,z);let c=CH.get(id);if(!c){c={k:new Set(),m:[],d:1,s:0};CH.set(id,c)}c.k.add(k);c.d=1}
 function del(x,y,z){const k=K(x,y,z);W.delete(k);const c=CH.get(cid(x,z));if(c)c.k.delete(k)}
@@ -511,10 +532,12 @@ ren.render(scene,cam)}
 frame();
 if(RWQ){ADL.forEach(m=>m.visible=false);[stems,heads,wst,shw,mnp,rsp,bub,fish,gtr,butt,lid,tap,water,flow].forEach(m=>m.visible=false);
 ov.onclick=null;ov.firstElementChild.innerHTML='Loading '+RWQ.replace(/</g,'')+' \u2026<small>finding the neighbourhood on OpenStreetMap</small>';
-(async()=>{try{const w=await loadOSM(RWQ);RW=w;
+(async()=>{try{const w=await loadWorld(RWQ);RW=w;
 const sp=w.spawn||findSpawnOSM(w);SP.x=sp.sx;SP.y=(sp.g0||0)+2;SP.z=sp.sz;P.x=SP.x;P.y=SP.y;P.z=SP.z;P.yaw=sp.yaw!=null?sp.yaw:Math.PI;P.pitch=-.1;
-RW.stline=RW.addr+' \u00b7 '+RW.nb+' mapped buildings'+(RW.widened?' \u00b7 widened to '+RW.widened+'m to find houses':'')+(RW.spawnMoved?' \u00b7 spawn moved ~'+RW.spawnMoved+'m to the houses \u00b7 the pole marks the postcode':'')+' \u00b7 digital twin from OpenStreetMap (heights mostly estimated, terrain flat)';
-const at=$('attr');at.style.display='block';at.innerHTML='Neighbourhood \u00a9 <a style=color:#9cf href="https://www.openstreetmap.org/copyright" target=_blank>OpenStreetMap</a> contributors (ODbL) \u00b7 postcode: postcodes.io \u00b7 heights mostly estimated \u00b7 flat terrain';
+if(w.fromPack){const pv=(w.packMeta&&w.packMeta.provenance&&w.packMeta.provenance.buildings)||{},lid=pv.lidar|0,osm=pv['osm-tag']|0,est=pv.estimate|0;
+RW.stline=w.addr+' \u00b7 '+w.nb+' buildings ('+lid+' LiDAR-measured'+(osm?', '+osm+' from map tags':'')+(est?', '+est+' estimated':'')+') \u00b7 real terrain from Environment Agency LiDAR'}else{
+RW.stline=RW.addr+' \u00b7 '+RW.nb+' mapped buildings'+(RW.widened?' \u00b7 widened to '+RW.widened+'m to find houses':'')+(RW.spawnMoved?' \u00b7 spawn moved ~'+RW.spawnMoved+'m to the houses \u00b7 the pole marks the postcode':'')+' \u00b7 digital twin from OpenStreetMap (heights mostly estimated, terrain flat)'}
+const at=$('attr');at.style.display='block';at.innerHTML=w.fromPack?'Neighbourhood \u00a9 <a style=color:#9cf href="https://www.openstreetmap.org/copyright" target=_blank>OpenStreetMap</a> contributors (ODbL) \u00b7 terrain + building heights: <a style=color:#9cf href="https://environment.data.gov.uk" target=_blank>Environment Agency LiDAR</a> (OGL) \u00b7 postcode: postcodes.io':'Neighbourhood \u00a9 <a style=color:#9cf href="https://www.openstreetmap.org/copyright" target=_blank>OpenStreetMap</a> contributors (ODbL) \u00b7 postcode: postcodes.io \u00b7 heights mostly estimated \u00b7 flat terrain';
 ov.firstElementChild.innerHTML=(IS_TOUCH?'Tap':'Click')+' to play<small>'+RW.stline+'</small>';ov.onclick=ovClick;load()}catch(e){ov.firstElementChild.innerHTML='Could not load that place<small>'+((e&&e.message)||e)+' \u2014 <u id=retry1 style=cursor:pointer>retry</u> \u00b7 <u id=back1 style=cursor:pointer>back to the demo world</u></small>';const b=$('back1');if(b)b.onclick=()=>location.search='';const r2=$('retry1');if(r2)r2.onclick=()=>location.reload()}})()}
 </script></body></html>
 

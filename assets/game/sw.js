@@ -1,5 +1,6 @@
 // Water-butt Craft service worker: cache-first, offline-capable (PWA pass).
-const C = 'wbc-v2';
+// Release checklist: bump this cache name whenever game assets change.
+const C = 'wbc-v3';
 const A = [
   './index.html',
   './manifest.webmanifest',

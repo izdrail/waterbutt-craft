@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { gzipSync } from 'node:zlib';
 
 const html = readFileSync(new URL('../assets/game/index.html', import.meta.url), 'utf8');
 const block = html.split('const RWQ=')[1].split('const K=(x,y,z)=>')[0].replace(/^/, 'const RWQ=');
@@ -26,6 +27,7 @@ function makeSandbox({ fetchImpl, bridge } = {}) {
   const sandbox = {
     location: { search: '?place=TE1%201ST' }, window: {},
     URLSearchParams, AbortController, AbortSignal, TextDecoder, console, JSON,
+    atob, DecompressionStream, Blob, Response,
     setTimeout, clearTimeout, queueMicrotask,
     fetch: fetchImpl || (async () => { throw new Error('unexpected fetch'); }),
     idb: async () => ({
@@ -247,4 +249,110 @@ test('findSpawnOSM faces the most open direction, not a wall', async () => {
     north = r;
   }
   assert.ok(north < 30, 'sanity: north really is blocked');
+});
+
+// ---- worldpack (wbc-world/1 LiDAR pack) loader ----
+const b64gz = (arr) => gzipSync(Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength)).toString('base64');
+function makePack() {
+  const SZ = 100, n = SZ * SZ;
+  const ground = new Int16Array(n);           // flat local terrain at 0
+  const surface = new Uint8Array(n).fill(1);  // grass
+  const btop = new Int16Array(n), bmat = new Uint8Array(n);
+  ground[55 * SZ + 50] = 5;                    // a 5m hill cell
+  surface[10 * SZ + 10] = 22; ground[10 * SZ + 10] = 0;  // pond (carved)
+  for (let z = 20; z < 24; z++) for (let x = 20; x < 24; x++) { btop[z * SZ + x] = 8; bmat[z * SZ + x] = 3; }
+  return {
+    format: 'wbc-world/1', contract: 'wbc-world/1.3', postcode: 'TE1 1ST', size: SZ,
+    base_m: 21.0, origin: { easting: 500000, northing: 200000 }, y_max: 47, y0: 7,
+    encoding: 'gzip+base64',
+    ground: b64gz(ground), surface: b64gz(surface), btop: b64gz(btop), bmat: b64gz(bmat),
+    voidmask: b64gz(new Uint8Array(n)), trees: [[40, 40, 5]],
+    meta: { provenance: { terrain: 'measured (EA LiDAR DTM)', buildings: { lidar: 1, 'osm-tag': 0, estimate: 2 } },
+            warnings: [], attribution: ['EA', 'OSM', 'postcodes.io'] },
+  };
+}
+const fetchPack = (sandbox) => async (u) => {
+  sandbox.__calls.push(u);
+  if (u.startsWith('https://worldpack.')) return { ok: true, status: 200, json: async () => makePack() };
+  if (u.startsWith('https://api.postcodes.io/')) return { ok: true, status: 200, json: async () => postcodeResp };
+  if (u.includes('/api/interpreter')) return { ok: true, status: 200, json: async () => overpass };
+  throw new Error('unexpected fetch ' + u);
+};
+
+test('loadWorld serves the LiDAR pack when the worldpack route answers', async () => {
+  const s = makeSandbox(); s.fetch = fetchPack(s);
+  const w = await s.loadWorld('TE1 1ST');
+  assert.equal(w.fromPack, true);
+  assert.equal(w.size, 100);
+  assert.equal(w.y0, 7);
+  assert.equal(w.ground[55 * 100 + 50], 5);
+  assert.equal(w.surface[10 * 100 + 10], 22);
+  assert.equal(w.btop[21 * 100 + 21], 8);
+  assert.equal(w.bmat[21 * 100 + 21], 3);
+  assert.deepEqual(w.trees, [[40, 40, 5]]);
+  assert.equal(w.nb, 3, 'building count from pack provenance');
+  assert.ok(!s.__calls.some(u => u.includes('postcodes.io')), 'pack path skips postcodes.io + Overpass');
+});
+
+test('pack is cached for a day (second load makes no network calls)', async () => {
+  const s = makeSandbox(); s.fetch = fetchPack(s);
+  await s.loadWorld('TE1 1ST');
+  const n1 = s.__calls.length;
+  const w = await s.loadWorld('TE1 1ST');
+  assert.equal(s.__calls.length, n1);
+  assert.equal(w.fromPack, true);
+});
+
+test('loadWorld falls back to the client OSM builder when the pack route fails', async () => {
+  const s = makeSandbox();
+  s.fetch = async (u) => {
+    s.__calls.push(u);
+    if (u.startsWith('https://worldpack.')) return { ok: false, status: 502, json: async () => ({}) };
+    if (u.startsWith('https://api.postcodes.io/')) return { ok: true, status: 200, json: async () => postcodeResp };
+    if (u.includes('/api/interpreter')) return { ok: true, status: 200, json: async () => overpass };
+    throw new Error('unexpected fetch ' + u);
+  };
+  const w = await s.loadWorld('TE1 1ST');
+  assert.equal(w.nb, 1);
+  assert.equal(w.fromPack, undefined);
+  assert.ok(s.__calls.some(u => u.includes('postcodes.io')), 'client builder ran');
+});
+
+test('a malformed pack falls back to the client builder too', async () => {
+  const s = makeSandbox();
+  s.fetch = async (u) => {
+    s.__calls.push(u);
+    if (u.startsWith('https://worldpack.')) return { ok: true, status: 200, json: async () => ({ format: 'nope' }) };
+    if (u.startsWith('https://api.postcodes.io/')) return { ok: true, status: 200, json: async () => postcodeResp };
+    if (u.includes('/api/interpreter')) return { ok: true, status: 200, json: async () => overpass };
+    throw new Error('unexpected fetch ' + u);
+  };
+  const w = await s.loadWorld('TE1 1ST');
+  assert.equal(w.nb, 1);
+  assert.equal(w.fromPack, undefined);
+});
+
+test('genRW renders pack terrain: real ground heights, walls from ground to top', async () => {
+  const s = makeSandbox(); s.fetch = fetchPack(s);
+  const w = await s.loadWorld('TE1 1ST');
+  const W = new Map(), treelog = [];
+  const K = (x, y, z) => ((x + 65536) * 131072 + (z + 65536)) * 64 + (y + 16);
+  Object.assign(s, { W, K, set: (x, y, z, t) => W.set(K(x, y, z), t), __w: w,
+    tree2: (x, y, z, h) => treelog.push([x, y, z, h]), hs: 1, rnd: () => 0.5 });
+  const l0 = Math.floor(-w.ox / 16), m0 = Math.floor(-w.oz / 16);  // first chunks of the pack window
+  const calls = [];
+  for (let a = l0; a <= l0 + 7; a++) for (let b = m0; b <= m0 + 7; b++) calls.push(`genRW(${a},${b})`);
+  vm.runInContext('RW = __w; ' + calls.join(';'), s);
+  // pack cell (50,55) -> world (0,5); ground 5 -> surface block at y0+5=12
+  assert.equal(W.get(K(0, 12, 5)), 1, 'grass surface at terrain height');
+  assert.equal(W.get(K(0, 11, 5)), 2, 'dirt below surface');
+  // building cell (21,21) -> world (-29,-29): ground 0 -> walls y 8..14, roof 15 (=7+8)
+  assert.equal(W.get(K(-29, 8, -29)), 3, 'wall sits on ground');
+  assert.equal(W.get(K(-29, 15, -29)), 4, 'roof at local top');
+  assert.equal(W.get(K(-29, 7, -29)), 1, 'ground block below building');
+  // pond cell (10,10) -> world (-40,-40): water above carved bed
+  assert.equal(W.get(K(-40, 8, -40)), 22, 'water at bed+1');
+  assert.ok(treelog.some(([x, y]) => x === -10 && y === 7), 'tree planted at terrain base y0+0');
+  const sp = s.findSpawnOSM(w);
+  assert.equal(sp.g0, 7 + w.ground[(sp.sz + w.oz) * w.size + (sp.sx + w.ox)], 'spawn y tracks terrain');
 });
