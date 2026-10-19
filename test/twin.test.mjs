@@ -417,3 +417,53 @@ test('normPC leaves already-spaced and non-postcodes alone', async () => {
   assert.equal(s.normPC('E8 3PN'), 'E8 3PN');
   assert.equal(s.normPC('not a place'), 'not a place');
 });
+
+test('relocated spawn stands on the road side, facing the frontage', async () => {
+  const s = makeSandbox();
+  const far = Array.from({ length: 12 }, (_, i) => {
+    const la = LAT + 0.0013 + 0.0001 * (i % 4), lo = LON + 0.0001 * ((i / 4) | 0);
+    return { type: 'way', tags: { building: 'house' }, geometry: sq(la, lo, 0.00003) }; });
+  const road = { type: 'way', tags: { highway: 'residential' },
+    geometry: [{ lat: LAT + 0.0011, lon: LON + 0.0006 }, { lat: LAT + 0.0019, lon: LON + 0.0006 }] };
+  s.fetch = async (u) => {
+    if (u.startsWith('https://api.postcodes.io/')) return { ok: true, status: 200, json: async () => postcodeResp };
+    return { ok: true, status: 200, json: async () => ({ elements: [...far, road] }) };
+  };
+  const w = await s.loadOSM('TE1 1ST');
+  assert.ok(w.spawn, 'relocated spawn present');
+  const c0 = w.size >> 1, sx = w.spawn.sx + c0, sz = w.spawn.sz + c0;
+  let bx = 0, bz = 0, cd = 1e9;
+  for (let z = 0; z < w.size; z++) for (let x = 0; x < w.size; x++)
+    if (w.btop[z * w.size + x]) { const d = (x - c0) ** 2 + (z - c0) ** 2; if (d < cd) { cd = d; bx = x; bz = z; } }
+  let rx = 0, rz = 0, rd = 1e9;
+  for (let z = 0; z < w.size; z++) for (let x = 0; x < w.size; x++)
+    if (w.surface[z * w.size + x] == 25) { const d = (x - bx) ** 2 + (z - bz) ** 2; if (d < rd) { rd = d; rx = x; rz = z; } }
+  assert.ok(rd <= 2500, 'street found near the houses');
+  const dot = (sx - bx) * (rx - bx) + (sz - bz) * (rz - bz);
+  assert.ok(dot > 0, 'spawn is on the street side of the houses');
+  const dir = [bx - sx, bz - sz], L = Math.hypot(...dir), face = [-Math.sin(w.spawn.yaw), -Math.cos(w.spawn.yaw)];
+  assert.ok((face[0] * dir[0] + face[1] * dir[1]) / L > 0.98, 'yaw faces the frontage');
+});
+
+test('cold pack: OSM fallback loads, one background retry stashes the LiDAR pack', async () => {
+  const s = makeSandbox(); let packCalls = 0;
+  s.fetch = async (u) => {
+    s.__calls.push(u);
+    if (u.startsWith('https://worldpack.')) {
+      packCalls++;
+      if (packCalls === 1) throw new Error('aborted: first-build budget');
+      return { ok: true, status: 200, json: async () => makePack() };
+    }
+    if (u.startsWith('https://api.postcodes.io/')) return { ok: true, status: 200, json: async () => postcodeResp };
+    if (u.includes('/api/interpreter')) return { ok: true, status: 200, json: async () => overpass };
+    throw new Error('unexpected fetch ' + u);
+  };
+  const w = await s.loadWorld('TE1 1ST');
+  assert.equal(w.fromPack, undefined, 'fell back to the OSM builder');
+  assert.equal(w.nb, 1);
+  await new Promise(r => setTimeout(r, 150));
+  assert.equal(packCalls, 2, 'exactly one background retry');
+  assert.ok(s.__kv.has('wbc-pack1|TE1 1ST'), 'pack stashed for the next visit');
+  const w2 = await s.loadWorld('TE1 1ST');
+  assert.equal(w2.fromPack, true, 'reload picks up the LiDAR twin');
+});

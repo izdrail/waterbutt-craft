@@ -1,7 +1,7 @@
 name: waterbutt_craft
 description: Water-butt Craft - a voxel game about rainwater attenuation. Android shell (Flutter WebView) around the bundled Three.js build.
 publish_to: 'none'
-version: 0.3.6+14
+version: 0.3.7+15
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
