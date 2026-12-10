@@ -1,0 +1,22 @@
+{
+  "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
+  "name": "waterbutt-craft",
+  "post": {
+    "dir": "dist/client",
+    "entrypoints": {
+      "default": { "entry": "splash.html", "height": "regular" },
+      "game": { "entry": "game.html" }
+    }
+  },
+  "server": {},
+  "permissions": { "reddit": true, "hideUserFromContext": true },
+  "menu": {
+    "items": [{
+      "label": "Create Water-butt Craft post",
+      "description": "Post the playable rainwater simulator to this community.",
+      "location": "subreddit",
+      "forUserType": "moderator",
+      "endpoint": "/internal/on/menu/new-post"
+    }]
+  }
+}

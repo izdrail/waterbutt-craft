@@ -1,0 +1,29 @@
+.reddit-tools { margin-top: 6px; }
+#start { appearance: none; border: 2px solid #b3f0db; border-radius: 12px; padding: 13px 18px; color: #f5fbff; background: #143a43; font: 700 20px system-ui, sans-serif; cursor: pointer; max-width: calc(100% - 32px); }
+#start:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+canvas { touch-action: none; cursor: crosshair; }
+body.touch #p { max-height: 41dvh; }
+body.touch #p button { min-height: 34px; }
+@media (max-height: 430px) { #p { max-height: 38dvh; } #help { display: none; } }
+body { user-select: none; -webkit-user-select: none; }
+#p { z-index: 2; }
+#lb { left: 12px; transform: none; }
+@media (max-height: 580px) and (min-width: 601px) {
+  #p { max-height: calc(100dvh - 88px); }
+  #pd { display: none; }
+  #help { display: none; }
+}
+@media (max-width: 600px) {
+  #pd { display: none; }
+  .m { gap: 6px; }
+  #lb { max-width: calc(100vw - 262px); white-space: normal; }
+}
+@media (max-width: 600px) {
+  body.touch #p { max-height: 47dvh; }
+  #p .m { display: grid; grid-template-columns: 82px minmax(0, 1fr); }
+  #p .m i { width: 100%; }
+  #lb { box-sizing: border-box; }
+  body.touch #hb { bottom: calc(144px + env(safe-area-inset-bottom, 0px)); }
+  body.touch #hb div { width: 30px; height: 30px; }
+  body.touch #msg { bottom: calc(184px + env(safe-area-inset-bottom, 0px)); }
+}
