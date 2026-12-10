@@ -1,0 +1,9 @@
+* { box-sizing: border-box; }
+body { margin: 0; color: #f5fbff; background: linear-gradient(140deg, #10233b, #184b53); font: 16px/1.4 system-ui, sans-serif; }
+main { min-height: 100svh; display: grid; place-content: center; justify-items: center; text-align: center; padding: 14px; }
+img { border-radius: 10px; }
+h1 { margin: 7px 0 0; font-size: clamp(22px, 6vw, 34px); }
+p { max-width: 32ch; margin: 4px 0 12px; }
+button { min-height: 44px; border: 0; border-radius: 8px; padding: 0 15px; font: inherit; font-weight: 700; background: #b3f0db; color: #102d31; cursor: pointer; }
+button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+#status { min-height: 1.2em; font-size: .8rem; }

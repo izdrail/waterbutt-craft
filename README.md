@@ -89,3 +89,7 @@ than a three-metre wall close-up. This is a camera/viewpoint repair, not a new
 building dataset, surveyed facade model or a database migration. No stored save
 is cleared. Service-worker asset cache advances to v8; online navigation remains
 network-first.
+
+## Reddit development build
+
+See [Water-butt Craft for Reddit](reddit/README.md) for the Devvit build, browser smoke tests, and private playtest steps. The Reddit edition packages the built-in demo world; the full web build and Android edition still have real-place mode.
