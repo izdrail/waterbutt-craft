@@ -22,8 +22,10 @@ async function bundle() {
   if (!style || !script) throw new Error('Expected a shared game style and script');
   let page = replaceOne(html, style[0], '<link rel="stylesheet" href="game.css">');
   page = replaceOne(page, script[0], '<script type="module" src="game.js"></script>');
+  page = replaceOne(page, '<script type="module" src="game.js"></script>', '<script type="module" src="mp-net.js"></script><script type="module" src="game.js"></script>');
   page = replaceOne(page, '<link rel="manifest" href="./manifest.webmanifest">', '');
   page = replaceOne(page, '<div class="bt" style="margin-top:6px"><button id="bp">Real place (P)</button></div>', '<div class="bt reddit-tools"><button id="reddit-rain">Rain</button><button id="reddit-water">Water garden</button></div>');
+  page = replaceOne(page, '</body>', '<div id="mp-bar"><span id="mp-status">Solo</span><button id="reddit-pc-open" type="button">Postcode</button><input id="reddit-pc" placeholder="UK postcode" maxlength="9" autocomplete="off"><button id="reddit-pc-go">Look up</button><button id="reddit-pc-x" type="button">Close</button></div></body>');
   const place = page.match(/<div id='place'[^\n]*/);
   if (!place) throw new Error('Expected the real-place dialog');
   page = replaceOne(page, place[0], "<div id='place' hidden></div>");
@@ -48,7 +50,7 @@ async function bundle() {
   const realPlaceBoot = js.match(/\nframe\(\);[\s\S]*$/);
   if (!realPlace || !realPlaceBoot) throw new Error('Expected the shared real-place implementation');
   apply(realPlace[0], 'const RWQ=null,RW=null;const SP={x:4,y:3,z:-9};\n');
-  apply(realPlaceBoot[0], '\nframe();\n');
+  apply(realPlaceBoot[0], '\n' + await readFile(new URL('multiplayer.js', source), 'utf8') + '\nframe();\n');
   apply('function gen(a,b){if(RWQ){if(RW)genRW(a,b);return}genDemo(a,b)}', 'function gen(a,b){genDemo(a,b)}');
   const returnToBuildings = js.match(/function goToBuildings\(\)[^\n]*\n[^\n]*onclick=goToBuildings;\n/);
   if (!returnToBuildings) throw new Error('Expected return-to-buildings controls');
@@ -89,6 +91,7 @@ async function bundle() {
     cp(new URL('splash.html', source), new URL('splash.html', client)),
     cp(new URL('splash.css', source), new URL('splash.css', client)),
     build({ entryPoints: [fileURLToPath(new URL('splash.js', source))], outfile: fileURLToPath(new URL('splash.js', client)), bundle: true, platform: 'browser', format: 'esm', target: 'es2022', minify: true }),
+    build({ entryPoints: [fileURLToPath(new URL('mp-net.js', source))], outfile: fileURLToPath(new URL('mp-net.js', client)), bundle: true, platform: 'browser', format: 'esm', target: 'es2022', minify: true }),
     build({ entryPoints: [fileURLToPath(new URL('server.js', source))], outfile: fileURLToPath(new URL('index.js', server)), bundle: true, platform: 'node', format: 'cjs', target: 'node22', minify: true }),
   ]);
 }

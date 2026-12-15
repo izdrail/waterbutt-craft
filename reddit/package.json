@@ -8,7 +8,7 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
-    "test:browser": "node --test test/browser.cjs"
+    "test:browser": "node --test test/browser.cjs test/multiplayer.cjs test/mobile-ui.cjs"
   },
   "devDependencies": {
     "@devvit/web": "0.15.7",
