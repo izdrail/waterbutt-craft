@@ -9,7 +9,13 @@
     }
   },
   "server": {},
-  "permissions": { "reddit": true, "hideUserFromContext": true },
+  "permissions": {
+    "reddit": true,
+    "hideUserFromContext": true,
+    "realtime": true,
+    "redis": true,
+    "http": { "enable": true, "domains": ["api.postcodes.io"] }
+  },
   "menu": {
     "items": [{
       "label": "Create Water-butt Craft post",

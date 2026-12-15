@@ -22,7 +22,7 @@ test('desktop and mobile play in an iframe without pointer-lock or outbound requ
       const body = await fs.readFile(file);
       res.writeHead(200, {
         'content-type': mime[path.extname(file)],
-        'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'",
+        'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'",
       }).end(body);
     } catch { res.writeHead(404).end(); }
   });

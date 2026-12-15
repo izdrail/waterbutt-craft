@@ -27,3 +27,23 @@ body { user-select: none; -webkit-user-select: none; }
   body.touch #hb div { width: 30px; height: 30px; }
   body.touch #msg { bottom: calc(184px + env(safe-area-inset-bottom, 0px)); }
 }
+
+#mp-bar { position: fixed; top: 8px; left: 8px; width: 104px; display: flex; flex-direction: column; gap: 4px; z-index: 5; font-size: 12px; }
+#mp-bar input { box-sizing: border-box; width: 100%; padding: 4px; border-radius: 4px; border: 1px solid #fff4; background: #0008; color: #fff; text-transform: uppercase; }
+#mp-bar button { padding: 4px; }
+#mp-bar #reddit-pc-open, #mp-bar #reddit-pc-x { display: none; }
+#mp-status { color: #fff; text-shadow: 0 1px 2px #000; }
+@media (max-width: 600px) {
+  /* Keep the start card clear of the stats panel and above the joystick on narrow screens. */
+  #ov { align-items: flex-end; padding-bottom: calc(190px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; }
+  #mp-bar { width: auto; font-size: 13px; }
+  /* Postcode lookup opens on demand on narrow screens so it never collides with the stats panel. */
+  #mp-bar input, #mp-bar #reddit-pc-go, #mp-bar #reddit-pc-x { display: none; }
+  #mp-bar #reddit-pc-open { display: block; padding: 3px 5px; font-size: 11px; }
+  #mp-bar.open { left: 8px; right: 8px; width: auto; padding: 8px; background: #0a1a2af0; border: 1px solid #fff4; border-radius: 10px; z-index: 6; }
+  #mp-bar.open input, #mp-bar.open #reddit-pc-go, #mp-bar.open #reddit-pc-x { display: block; min-height: 38px; font-size: 16px; }
+  #mp-bar.open #reddit-pc-open { display: none; }
+}
+@media (max-width: 600px) and (max-height: 640px) {
+  #ov { padding-bottom: calc(158px + env(safe-area-inset-bottom, 0px)); }
+}
