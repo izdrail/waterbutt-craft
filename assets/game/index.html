@@ -116,6 +116,8 @@ const PCIO='https://api.postcodes.io/postcodes/';
 // Own world-pack service (izdrail): postcode -> LiDAR terrain + measured building
 // heights (wbc-world/1 pack). Tried first; any failure falls back to loadOSM below.
 const WORLDPACK='https://worldpack.izdrail.com/api/v2/terrain/game/world';
+// Preview intentionally cannot be enabled on the deployed origin or in Android.
+const TWIN_V2=['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('twin')==='2'&&typeof TwinBridge==='undefined';
 const OVER=['https://overpass-api.de/api/interpreter','https://lz4.overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
 function pipoly(px,pz,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const xi=poly[i][0],zi=poly[i][1],xj=poly[j][0],zj=poly[j][1];
 if((zi>pz)!=(zj>pz)&&px<(xj-xi)*(pz-zi)/(zj-zi)+xi)c=!c}return c}
@@ -143,6 +145,7 @@ const meta=p.meta||{},prov=(meta.provenance&&meta.provenance.buildings)||{};
 const nb=(prov.lidar|0)+(prov['osm-tag']|0)+(prov.estimate|0);
 return{size:SZ,ox:SZ>>1,oz:SZ>>1,ground:new Int16Array(gnd.buffer,gnd.byteOffset,n),surface:new Uint8Array(sf.buffer,sf.byteOffset,n),
 btop:new Int16Array(bt.buffer,bt.byteOffset,n),bmat:new Uint8Array(bm.buffer,bm.byteOffset,n),
+...(TWIN_V2?{twin:{base:p.base_m,origin:p.origin,voidmask:vmr}}:{}),
 trees:(p.trees||[]),y0:(p.y0|0)||7,addr:p.postcode||pc,nb,widened:0,spawn:null,marker:null,spawnMoved:0,packMeta:meta,fromPack:true}}
 function relocateSpawn(w){const SZ=w.size,c0=SZ>>1;let bx=-1,bz=0,bd=1e9;
 for(let z=0;z<SZ;z++)for(let x=0;x<SZ;x++)if(w.btop[z*SZ+x]){const d=(x-c0)*(x-c0)+(z-c0)*(z-c0);if(d<bd){bd=d;bx=x;bz=z}}
@@ -214,6 +217,7 @@ if(n>best){best=n;j2=j3;usedR=R;widened=R}}}
 if(j2){try{const db=await idb();await new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(JSON.stringify({at:Date.now(),R:usedR,W:widened,raw:j2}),CK);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){}}
 else throw err||new Error('The free map servers are busy right now - retry in a minute.')}
 const SZ=2*usedR+8,ox=SZ>>1,oz=SZ>>1,kx=111320*Math.cos(lat*Math.PI/180),kz=110540;
+const toLocal=(la,lo)=>[(lo-lon)*kx+ox,(la-lat)*kz+oz];
 const toXY=(la,lo)=>[Math.round((lo-lon)*kx)+ox,Math.round((la-lat)*kz)+oz];
 const ground=new Int16Array(SZ*SZ),surface=new Uint8Array(SZ*SZ).fill(1),btop=new Int16Array(SZ*SZ),bmat=new Uint8Array(SZ*SZ),trees=[];
 const els=(j2.elements||[]),ways=els.filter(e=>e.type=='way'&&e.geometry),nodes=els.filter(e=>e.type=='node');
@@ -241,7 +245,8 @@ const poly=e.geometry.map(g=>toXY(g.lat,g.lon)),xs=poly.map(q2=>q2[0]),zs=poly.m
 for(let z=Math.max(0,Math.min(...zs));z<=Math.min(SZ-1,Math.max(...zs));z++)for(let x=Math.max(0,Math.min(...xs));x<=Math.min(SZ-1,Math.max(...xs));x++)
 if(pipoly(x+.5,z+.5,poly)&&surface[z*SZ+x]!=22){btop[z*SZ+x]=top;bmat[z*SZ+x]=m}}
 for(const e of nodes){const tg=e.tags||{};if(tg.natural!='tree'||trees.length>=300)continue;const[x,z]=toXY(e.lat,e.lon);if(inb(x,z))trees.push([x,z,5])}
-return relocateSpawn({size:SZ,ox,oz,ground,surface,btop,bmat,trees,addr,nb,widened,spawn:null,marker:null,spawnMoved:0})}
+return relocateSpawn({size:SZ,ox,oz,ground,surface,btop,bmat,trees,addr,nb,widened,spawn:null,marker:null,spawnMoved:0,
+...(TWIN_V2?{twin:{features:ways.map(e=>({id:e.id,tags:e.tags,width:RWD[e.tags?.highway]||2,points:e.geometry.map(g=>toLocal(g.lat,g.lon))}))}}:{})})}
 function genRW(a,b){const SZ=RW.size,Y0=RW.y0||0;for(let lx=0;lx<16;lx++)for(let lz=0;lz<16;lz++){const x=a*16+lx,z=b*16+lz,cx=x+RW.ox,cz=z+RW.oz;if(cx<0||cz<0||cx>=SZ||cz>=SZ)continue;const i=cz*SZ+cx,sf=RW.surface[i],gy=Y0+(RW.ground?RW.ground[i]:0);
 for(let y=gy;y>=gy-5;y--)if(!W.has(K(x,y,z)))set(x,y,z,y==gy?(sf==22?2:sf):y>gy-4?2:9);
 if(sf==22&&!W.has(K(x,gy+1,z)))set(x,gy+1,z,22);
@@ -391,7 +396,7 @@ $('ra').oninput=e=>PL.aer=+e.target.value;$('rc').oninput=e=>PL.chl=+e.target.va
 function openUI(id){uiOpen=1;try{document.exitPointerLock()}catch(e){}ov.style.display='none';$(id).style.display='flex';if(id=='scada')scUp();if(id=='lab')labUp()}
 function closeUI(){uiOpen=0;$('scada').style.display=$('guide').style.display=$('lab').style.display=$('place').style.display='none';ov.style.display=''}
 $('x1').onclick=$('x2').onclick=$('x3').onclick=closeUI;$('bg').onclick=()=>openUI('guide');$('bk').onclick=()=>{RW?toast('Storms stay in the demo world for now'):act.storm()};$('bL').onclick=()=>{RW?toast('Storm Lab stays in the demo world for now'):openUI('lab')};
-$('bp').onclick=()=>{if(RW)$('pdemo').style.display='';openUI('place')};$('pgo').onclick=()=>{const v=$('pc').value.trim();if(v)location.search='?place='+encodeURIComponent(v)};$('pdemo').onclick=()=>{location.search=''};
+$('bp').onclick=()=>{if(RW)$('pdemo').style.display='';openUI('place')};$('pgo').onclick=()=>{const v=$('pc').value.trim();if(v)location.search='?place='+encodeURIComponent(v)+(TWIN_V2?'&twin=2':'')};$('pdemo').onclick=()=>{location.search=''};
 // ---- Storm lab: design storms, attenuation, catchment
 const LAB={on:false,att:true,vol:200,sew:3,vs:150,ph:0,r:null,res:null,p:null},RAIN={i:0,cum:0},SW={sc:0,fl:0,qf:0},BG=[...ghost];
 function setAtt(on){LAB.att=on;[butt,lid,tap,water,...ADL.filter(m=>m.position.x<-1.2&&m.position.x>-4&&m.position.y<4)].forEach(m=>m.visible=on);if(on)BG.forEach(k=>ghost.add(k));else ghost.clear()}
@@ -596,6 +601,6 @@ if(w.fromPack){const pv=(w.packMeta&&w.packMeta.provenance&&w.packMeta.provenanc
 RW.stline=w.addr+' \u00b7 '+w.nb+' buildings ('+lid+' LiDAR-measured'+(osm?', '+osm+' from map tags':'')+(est?', '+est+' estimated':'')+') \u00b7 real terrain from Environment Agency LiDAR'+(w.spawnMoved?' \u00b7 spawn moved ~'+w.spawnMoved+'m to the houses \u00b7 the pole marks the postcode':'')}else{
 RW.stline=RW.addr+' \u00b7 '+RW.nb+' mapped buildings'+(RW.widened?' \u00b7 widened to '+RW.widened+'m to find houses':'')+(RW.spawnMoved?' \u00b7 spawn moved ~'+RW.spawnMoved+'m to the houses \u00b7 the pole marks the postcode':'')+' \u00b7 digital twin from OpenStreetMap (heights mostly estimated, terrain flat)'}
 const at=$('attr');at.style.display='block';at.innerHTML=w.fromPack?'Neighbourhood \u00a9 <a style=color:#9cf href="https://www.openstreetmap.org/copyright" target=_blank>OpenStreetMap</a> contributors (ODbL) \u00b7 terrain + building heights: <a style=color:#9cf href="https://environment.data.gov.uk" target=_blank>Environment Agency LiDAR</a> (OGL) \u00b7 postcode: postcodes.io':'Neighbourhood \u00a9 <a style=color:#9cf href="https://www.openstreetmap.org/copyright" target=_blank>OpenStreetMap</a> contributors (ODbL) \u00b7 postcode: postcodes.io \u00b7 heights mostly estimated \u00b7 flat terrain';
-ov.firstElementChild.innerHTML=(IS_TOUCH?'Tap':'Click')+' to play<small>'+RW.stline+'</small>';ov.onclick=ovClick;$('find-buildings').style.display='block';await load()}catch(e){ov.firstElementChild.innerHTML='Could not load that place<small>'+((e&&e.message)||e)+' \u2014 <u id=retry1 style=cursor:pointer>retry</u> \u00b7 <u id=back1 style=cursor:pointer>back to the demo world</u></small>';const b=$('back1');if(b)b.onclick=()=>location.search='';const r2=$('retry1');if(r2)r2.onclick=()=>location.reload()}})()}
+ov.firstElementChild.innerHTML=(IS_TOUCH?'Tap':'Click')+' to play<small>'+RW.stline+'</small>';ov.onclick=ovClick;$('find-buildings').style.display='block';await load();if(TWIN_V2)import('./digital-twin/preview.js').then(m=>m.mount(w,open=>{paused=open||document.hidden})).catch(e=>console.warn('Digital twin preview unavailable',e))}catch(e){ov.firstElementChild.innerHTML='Could not load that place<small>'+((e&&e.message)||e)+' \u2014 <u id=retry1 style=cursor:pointer>retry</u> \u00b7 <u id=back1 style=cursor:pointer>back to the demo world</u></small>';const b=$('back1');if(b)b.onclick=()=>location.search='';const r2=$('retry1');if(r2)r2.onclick=()=>location.reload()}})()}
 </script></body></html>
 
