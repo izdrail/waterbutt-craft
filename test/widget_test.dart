@@ -20,7 +20,7 @@ void main() {
           rootBundle.loadString('assets/game/npc-models.js'),
         ]));
     final [page, runtime, weights] = assets!;
-    expect(page, contains('src="./npc.js"'));
+    expect(page, contains('src="./npc.js?v=11"'));
     expect(page, contains('src="./npc-models.js"'));
     expect(runtime, contains('WbcNpc'));
     expect(weights, contains('WBC_NPC_MODELS'));

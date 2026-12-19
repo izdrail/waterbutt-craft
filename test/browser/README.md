@@ -35,3 +35,19 @@ mode, and the panel on a landscape touch viewport. The test throttles rendered
 frames and advances the last few simulated seconds directly after checking live
 movement, to account for CPU-only WebGL. The optional screenshots should still
 be inspected for clipping and legibility. No private postcode pack is needed.
+
+## Browser demo work crews
+
+```sh
+WBC_SCREENSHOTS=/tmp/wbc-crew-proof node test/browser/npc-jobs.cjs
+# Optional: add WBC_V10_ASSETS=/path/to/previous/assets/game for the installed-cache upgrade check.
+```
+
+This exercises live movement, each tool animation and job, changes to the plant
+and gutter state, the pause control, new randomized placement after reload,
+offline play, touch and a local file launch. The simulated Flutter bridge still
+shows the three original residents; this is not a native APK test. Frame
+updates are advanced directly after movement is verified to avoid a long wait
+on software WebGL. The screenshot camera positions are chosen in the test.
+For a slower machine, run `WBC_BROWSER_CASE=gameplay`, `devices`, or `upgrade`
+separately. The upgrade case requires `WBC_V10_ASSETS`.
