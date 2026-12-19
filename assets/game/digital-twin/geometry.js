@@ -4,7 +4,7 @@ const TERRAIN_STEP=4;
 const finite=Number.isFinite;
 export function heightOf(props={}){
   const positive=v=>typeof v==='number'&&finite(v)&&v>0&&v<=500;
-  if(positive(props.height))return [props.height,'validated height'];
+  if(positive(props.height))return [props.height,props.heightLabel||'validated height'];
   if(props.lidarReliable&&finite(props.dsm)&&finite(props.dtm)&&positive(props.dsm-props.dtm))
     return [props.dsm-props.dtm,'EA LiDAR DSM minus DTM'];
   const m=/^(\d+(?:\.\d+)?)\s*(m|ft|'|feet)?$/i.exec(String(props.tags?.height??'').trim());
@@ -101,7 +101,7 @@ function vectorBuildings(w,add,p,sample,triangulate){
     let a=0,base=null,ax=0,az=0,count=0;
     const anchors=polygons.flatMap(r=>r[0]);
     for(const pt of anchors){const h=sample(...pt);if(finite(h))base=base===null?h:Math.min(base,h);ax+=pt[0];az+=pt[1];count++;}
-    const [height,source]=heightOf(f),top=(base??0)+height,cover=source.startsWith('estimated')?2:1;
+    const [height,source]=heightOf(f),top=(base??0)+height,cover=(f.heightKind==='estimated'||source.startsWith('estimated'))?2:1;
     const b=add('building',ax/count,az/count),first=b.indices.length/3,farFirst=b.far.length/3;
     for(const rings of polygons){
       const outer=rings[0],holes=rings.slice(1),flat=rings.flat();
@@ -113,24 +113,24 @@ function vectorBuildings(w,add,p,sample,triangulate){
       for(const ring of rings)for(let i=0;i<ring.length;i++)wall(b,p,top,...ring[i],...ring[(i+1)%ring.length],sample,152,cover);
     }
     const [x,z]=p(ax/count,az/count);
-    const feature={id:f.id??null,label:f.id?'OpenStreetMap building':'Mapped building',area:a,height,
-      elevation:finite(base)&&finite(w.base)?base+w.base:null,source,confidence:cover===2?'Estimated':'Reported; survey confidence unavailable',focus:[x,top,z]};
+    const feature={id:f.id??null,label:f.id?'OpenStreetMap building':'Mapped building',area:a,height,clipped:!!f.clipped,
+      elevation:finite(base)&&finite(w.base)?base+w.base:null,source,confidence:f.heightKind==='measurement-derived'?'Measurement-derived; survey confidence unavailable':cover===2?'Estimated':'Reported; survey confidence unavailable',focus:[x,top,z]};
     b.addRange(first,feature);if(w.lod&&farFirst<b.far.length/3)b.farRanges.push({first:farFirst,last:b.far.length/3,feature});
   }
 }
-function vectorLines(lines,add,p,sample,lod){
+function vectorLines(lines,add,p,sample,lod,substep=3){
   let segments=0;
   for(const {kind,width,points} of lines){
     for(let i=1;i<points.length;i++){
       const a=points[i-1],d=points[i];if(!validPoint(a)||!validPoint(d))continue;
       const dx=d[0]-a[0],dz=d[1]-a[1],dist=Math.hypot(dx,dz);if(dist<.01)continue;
-      const nx=-dz/dist*width,nz=dx/dist*width,parts=Math.ceil(dist/3);
+      const nx=-dz/dist*width,nz=dx/dist*width,parts=Math.ceil(dist/substep);
       let old=null,corners=null;
       const flush=()=>{if(lod&&corners)old.far.push(corners[0],corners[2],corners[1],corners[1],corners[2],corners[3]);};
       for(let j=0;j<parts;j++){
         const lo=j/parts,hi=(j+1)/parts,x0=a[0]+dx*lo,z0=a[1]+dz*lo,x1=a[0]+dx*hi,z1=a[1]+dz*hi;
         const b=add(kind,(x0+x1)/2,(z0+z1)/2);
-        const v=(x,z)=>b.point(...pos(p,x,z,(sample(x,z)??0)+.24),222,1);
+        const v=(x,z)=>b.point(...pos(p,x,z,(sample(x,z)??0)+(substep<3?.36:.24)),222,1);
         const cornersNow=[v(x0+nx,z0+nz),v(x0-nx,z0-nz),v(x1+nx,z1+nz),v(x1-nx,z1-nz)];
         b.floor(...cornersNow);
         if(lod){if(b!==old){flush();old=b;corners=cornersNow;}else{corners[2]=cornersNow[2];corners[3]=cornersNow[3];}}
@@ -147,7 +147,7 @@ export function buildScene(w,triangulate,progress=()=>{}){
     if(!keys.has(k))keys.set(k,new Batch(kind));return keys.get(k);
   };
   const sample=terrainSampler(w);
-  if(w.ground.length){
+  if(w.terrain!==false&&w.ground.length){
     for(let z=0;z<N;z+=S)for(let x=0;x<N;x+=S){
       const x1=Math.min(x+S,N),z1=Math.min(z+S,N),b=add('terrain',x,z);
       const v=(a,d)=>{const h=sample(a,d);return b.point(...pos(p,a,d,h??0),215,w.fromPack&&h!==null?1:0);};
@@ -158,7 +158,7 @@ export function buildScene(w,triangulate,progress=()=>{}){
   if(w.buildings)vectorBuildings(w,add,p,sample,triangulate);
   else if(w.btop?.length)rasterBuildings(w,add,p,sample);
   progress('Buildings batched');
-  const roadSegments=w.lines?vectorLines(w.lines,add,p,sample,w.lod):null;
+  const roadSegments=w.lines?vectorLines(w.lines,add,p,sample,w.lod&&!w.preciseRoads,w.preciseRoads?1.5:3):null;
   const layer=(v)=>v===22?'water':v===25?'roads':(w.fromPack&&v===9)||(!w.fromPack&&v===2)?'paths':null;
   // Lay the source mask onto terrain in batches; preserve 1 m feature boundaries.
   if(w.surface)for(let z=0;z<N;z++)for(let x=0;x<N;x++){

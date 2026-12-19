@@ -1,6 +1,7 @@
 import {fromWorld,featureAt} from './geometry.js';
 import {vertex,fragment} from './shaders.js';
 import {mountPlan} from './plan-fallback.js';
+import {canUseLocalVectors,getManifest,streamTiles} from './vector-stream.js';
 
 const content=`
 <header class="dt-header"><div><span class="dt-kicker">WATER-BUTT CRAFT / LOCAL PREVIEW</span><h1 id="dt-title">Digital twin <b>v2</b></h1></div><button type="button" data-act="close">Back to game</button></header>
@@ -20,6 +21,25 @@ const content=`
   <aside class="dt-inspector" aria-label="Property inspector"><div class="dt-heading">PROPERTY INSPECTOR</div><button type="button" data-act="browse" disabled>Next building</button><button type="button" data-act="focus" hidden>Focus on selection</button><div data-part="inspector"><h2>Choose a building</h2><p>Select a structure in the scene to see its available data.</p></div></aside>
 </div>
 <footer><span>Drag to orbit · right-drag or Shift-drag to pan · scroll or pinch to zoom · arrow keys to move</span><span data-part="credit"></span></footer>`;
+
+function tileWorker(world){
+  const worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'}),pending=new Map();let next=0,closed=false;
+  const area={size:world.size,fromPack:true,ground:world.ground,voidmask:world.twin.voidmask,base:world.twin.base,lod:true,preciseRoads:true};
+  worker.postMessage({type:'prime',area});
+  function close(){if(closed)return;closed=true;worker.terminate();for(const p of pending.values())p.fail(new Error('Vector geometry worker closed'));pending.clear();}
+  worker.onerror=close;
+  worker.onmessage=({data})=>{if(!data.message){const p=pending.get(data.id);if(p)data.error?p.fail(new Error(data.error)):p.done(data.result);}};
+  function build({buildings,lines},signal){
+    return new Promise((resolve,reject)=>{
+      if(signal.aborted||closed){reject(new Error('Vector tile cancelled'));return;}
+      const id=++next,abort=()=>end(reject,new Error('Vector tile cancelled'));
+      function end(fn,value){if(!pending.delete(id))return;signal.removeEventListener('abort',abort);fn(value);}
+      pending.set(id,{done:v=>end(resolve,v),fail:e=>end(reject,e)});signal.addEventListener('abort',abort,{once:true});
+      try{worker.postMessage({type:'tile',id,features:{buildings,lines}});}catch(error){end(reject,error);}
+    });
+  }
+  return {build,close};
+}
 
 const TILE_LAYERS={terrain:['Terrain',0,[.39,.52,.44]],building:['Buildings',1,[.85,.83,.74]],roads:['Roads',2,[.33,.37,.39]],paths:['Paths',3,[.61,.59,.48]],water:['Water',4,[.14,.48,.63]]};
 const by=(el,name)=>el.querySelector(`[data-part=${name}]`);
@@ -83,7 +103,23 @@ function createView(dialog,world,onFallback){
   let angle=-.73,tilt=.7,distance=world.size*1.17,projection=0,heightScale=1,raf=0,expired=false,worker=null,selection=null,outline=null,pulseAt=0;
   let tour=null,tourPause=0,stats=null,lastRenderMs=0,pointerMoved=false,cursor=-1,userMoved=false;
   const media=matchMedia('(prefers-reduced-motion: reduce)'),meshes=new Map(),buildingMeshes=[],materials=new Map();
-  const c=new T.Color(),features=[],detailMeshes=[];
+  const c=new T.Color(),features=[],detailMeshes=[],controls=new Map();
+  const previewOrigin=new AbortController(),viewportPoints=[[-1,-1],[1,-1],[-1,1],[1,1],[0,0]];
+  let tiles=null,vectorGeom=null,viewTag='',usingVectors=false;
+  const viewPlane=new T.Plane(new T.Vector3(0,1,0),0),viewRay=new T.Raycaster(),tempPoint=new T.Vector3(),viewVector=new T.Vector2();
+  function updateViewport(camera){
+    if(!tiles)return;
+    const key=[target.x/24,target.z/24,distance/24,angle*4,tilt*4,projection,orbit.aspect*5].map(Math.round).join('/');
+    if(key===viewTag)return;viewTag=key;
+    camera.updateMatrixWorld();const xs=[],zs=[],mid=world.size/2;
+    for(const [x,y] of viewportPoints){
+      viewRay.setFromCamera(viewVector.set(x,y),camera);
+      if(viewRay.ray.intersectPlane(viewPlane,tempPoint)){xs.push(tempPoint.x+mid);zs.push(tempPoint.z+mid);}
+    }
+    const a=[target.x+mid,target.z+mid],pad=70;
+    const bounds=xs.length>=3?[Math.min(...xs)-pad,Math.min(...zs)-pad,Math.max(...xs)+pad,Math.max(...zs)+pad]:[a[0]-distance,a[1]-distance,a[0]+distance,a[1]+distance];
+    tiles.update(bounds,a);
+  }
   const fit=()=>{
     if(expired)return;
     renderer.setSize(stage.clientWidth||1,stage.clientHeight||1,false);
@@ -115,13 +151,13 @@ function createView(dialog,world,onFallback){
       if(t===1)stopTour();
     }
     if(pulseAt){uniforms.pulse.value=(now-pulseAt)*.20;if(uniforms.pulse.value>world.size*1.05){pulseAt=0;uniforms.pulse.value=-1;}}
-    const camera=stateCamera();
+    const camera=stateCamera();updateViewport(camera);
     for(const mesh of detailMeshes){
-      const detail=mesh.userData.detail,far=camera.position.distanceToSquared(detail.center)>detail.limit;
-      if(far!==detail.far){detail.far=far;mesh.geometry.setIndex(far?detail.low:detail.high);mesh.userData.ranges=far?detail.lowRanges:detail.highRanges;}
+      const detail=mesh.userData.detail,far=(projection?(target.x-detail.center.x)**2+(target.z-detail.center.z)**2+(distance*.47)**2:camera.position.distanceToSquared(detail.center))>detail.limit;
+      if(far!==detail.far){detail.far=far;mesh.geometry=far?detail.low:detail.high;mesh.userData.ranges=far?detail.lowRanges:detail.highRanges;}
     }
     const begin=performance.now();renderer.render(scene,camera);lastRenderMs=performance.now()-begin;
-    if(stats){canvas.dataset.drawCalls=renderer.info.render.calls;canvas.dataset.triangles=renderer.info.render.triangles;canvas.dataset.renderMs=lastRenderMs.toFixed(2);canvas.dataset.features=stats.features;}
+    if(stats){canvas.dataset.drawCalls=renderer.info.render.calls;canvas.dataset.triangles=renderer.info.render.triangles;canvas.dataset.renderMs=lastRenderMs.toFixed(2);canvas.dataset.features=features.length;canvas.dataset.gpuGeometries=renderer.info.memory.geometries;}
     if((tour&&!tourPause)||pulseAt)schedule();
   }
   function stopTour(){if(tour)for(const items of meshes.values())for(const mesh of items)mesh.visible=mesh.userData.enabled;tour=null;tourPause=0;button(dialog,'tour').textContent='Start tour';schedule();}
@@ -139,7 +175,7 @@ function createView(dialog,world,onFallback){
     button(dialog,'focus').hidden=!f;
     if(!f){panel.append(text('p','Select a structure in the scene to see its available data.'));schedule();return;}
     const dl=document.createElement('dl'),fmt=(n,unit)=>Number.isFinite(n)?`${n.toFixed(1)} ${unit}`:'Unavailable';
-    for(const [name,value] of [['Feature ID',f.id],['Footprint',fmt(f.area,'m²')],['Building height',fmt(f.height,'m')],['Base elevation',fmt(f.elevation,'m AOD')],['Source',f.source],['Confidence',f.confidence],['Address',null],['Roof area / geometry',null],['Annual rainfall / harvest',null],['Harvesting suitability',null],['Flood risk',null],['Catchment',null]])dl.append(text('dt',name),text('dd',value??'Unavailable'));
+    for(const [name,value] of [['Feature ID',f.id],['Footprint',f.clipped?`${fmt(f.area,'m²')} (clipped at area edge)`:fmt(f.area,'m²')],['Building height',fmt(f.height,'m')],['Base elevation (terrain sample)',fmt(f.elevation,'m AOD')],['Source',f.source],['Confidence',f.confidence],['Address',null],['Roof area / geometry',null],['Annual rainfall / harvest',null],['Harvesting suitability',null],['Flood risk',null],['Catchment',null]])dl.append(text('dt',name),text('dd',value??'Unavailable'));
     panel.append(dl);schedule();
   }
   function pick(e){
@@ -159,9 +195,9 @@ function createView(dialog,world,onFallback){
   }
   const pointers=new Map();
   function zoom(factor){userMoved=true;distance=clamp(distance*factor,14,world.size*3.5);schedule();}
-  function pan(dx,dz){userMoved=true;const scale=distance/Math.max(1,canvas.clientHeight),a=projection?0:angle;
-    target.x=clamp(target.x+(-dx*Math.cos(a)-dz*Math.sin(a))*scale,-world.size,world.size);
-    target.z=clamp(target.z+(dx*Math.sin(a)-dz*Math.cos(a))*scale,-world.size,world.size);schedule();}
+  function pan(dx,dz){userMoved=true;const scale=distance/Math.max(1,canvas.clientHeight),a=projection?0:angle,bound=world.size*(tiles ? .49 : 1);
+    target.x=clamp(target.x+(-dx*Math.cos(a)-dz*Math.sin(a))*scale,-bound,bound);
+    target.z=clamp(target.z+(dx*Math.sin(a)-dz*Math.cos(a))*scale,-bound,bound);schedule();}
   canvas.onpointerdown=e=>{stopTour();userMoved=true;canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);if(pointers.size===1)pointerMoved=false;else pointerMoved=true;};
   canvas.onpointermove=e=>{
     const p=pointers.get(e.pointerId);if(!p)return;
@@ -182,7 +218,7 @@ function createView(dialog,world,onFallback){
   };
   button(dialog,'plan').onclick=()=>{stopTour();setProjection(1);};button(dialog,'perspective').onclick=()=>{stopTour();setProjection(0);};
   button(dialog,'reset').onclick=reset;
-  button(dialog,'browse').onclick=()=>{if(!features.length||!buildingMeshes[0]?.userData.enabled)return;stopTour();cursor=(cursor+1)%features.length;const [f,m]=features[cursor];selectFeature(f,m);button(dialog,'focus').click();};
+  button(dialog,'browse').onclick=()=>{if(!features.length||!buildingMeshes[0]?.userData.enabled)return;stopTour();if(cursor<0){let best=Infinity;features.forEach(([f],i)=>{const d=(f.focus[0]-target.x)**2+(f.focus[2]-target.z)**2;if(d<best){best=d;cursor=i;}});}else cursor=(cursor+1)%features.length;const [f,m]=features[cursor];selectFeature(f,m);button(dialog,'focus').click();};
   button(dialog,'focus').onclick=()=>{stopTour();userMoved=true;if(selection){target.set(selection.focus[0],selection.focus[1]*heightScale,selection.focus[2]);distance=clamp(world.size*.22,40,160);schedule();}};
   button(dialog,'pulse').onclick=()=>{setMode(1);if(!media.matches)pulseAt=performance.now();schedule();};
   button(dialog,'tour').disabled=media.matches;button(dialog,'pulse').disabled=media.matches;
@@ -204,41 +240,85 @@ function createView(dialog,world,onFallback){
   };
   const contextLost=e=>{e.preventDefault();onFallback();};
   canvas.addEventListener('webglcontextlost',contextLost);
-  const renderScene=result=>{
-    stats=result.stats;let maxY=8;
+  function installBatches(result){
+    const list=[];
     for(const b of result.batches){
       const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(b.position,3));g.setAttribute('shade',new T.BufferAttribute(b.shade,1,true));g.setAttribute('coverage',new T.BufferAttribute(b.coverage,1,true));
-      g.setIndex(new T.BufferAttribute(b.index,1));g.computeBoundingSphere();g.computeBoundingBox();maxY=Math.max(maxY,g.boundingBox.max.y);
+      g.setIndex(new T.BufferAttribute(b.index,1));g.computeBoundingSphere();g.computeBoundingBox();uniforms.maxY.value=Math.max(uniforms.maxY.value,g.boundingBox.max.y);
       if(!materials.has(b.kind)){const [,kind,tint]=TILE_LAYERS[b.kind];materials.set(b.kind,new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,uniforms:{...uniforms,tint:{value:new T.Color(...tint)},kind:{value:kind}},side:T.DoubleSide}));}
-      const m=new T.Mesh(g,materials.get(b.kind));m.scale.y=heightScale;m.userData.ranges=b.ranges;m.userData.enabled=true;scene.add(m);
-      if(b.far){m.userData.detail={high:g.index,low:new T.BufferAttribute(b.far,1),highRanges:b.ranges,lowRanges:b.farRanges,
-        center:g.boundingSphere.center,limit:520**2,far:false};detailMeshes.push(m);}
+      const m=new T.Mesh(g,materials.get(b.kind));m.scale.y=heightScale;m.userData.ranges=b.ranges;m.userData.enabled=controls.get(b.kind)?.wanted??true;
+      m.visible=m.userData.enabled;scene.add(m);list.push([b.kind,m]);
+      if(b.far){
+        const coarse=new T.BufferGeometry();for(const [key,attr] of Object.entries(g.attributes))coarse.setAttribute(key,attr);
+        coarse.setIndex(new T.BufferAttribute(b.far,1));coarse.boundingSphere=g.boundingSphere;coarse.boundingBox=g.boundingBox;
+        m.userData.detail={high:g,low:coarse,highRanges:b.ranges,lowRanges:b.farRanges,center:g.boundingSphere.center,limit:520**2,far:false};detailMeshes.push(m);
+      }
       if(!meshes.has(b.kind))meshes.set(b.kind,[]);meshes.get(b.kind).push(m);
       if(b.kind==='building'){buildingMeshes.push(m);for(const r of b.ranges)features.push([r.feature,m]);}
     }
-    uniforms.maxY.value=maxY;setMode(uniforms.mode.value);button(dialog,'browse').disabled=!features.length;
-    for(const [kind,[label]] of Object.entries(TILE_LAYERS)){
-      const lab=text('label','');lab.className='dt-option';const input=document.createElement('input');input.type='checkbox';input.checked=meshes.has(kind);input.disabled=!input.checked;
-      input.onchange=()=>{for(const m of meshes.get(kind)||[]){m.visible=input.checked;m.userData.enabled=input.checked;}if(kind==='building'){button(dialog,'browse').disabled=!input.checked;if(!input.checked){stopTour();selectFeature(null);}}schedule();};
-      lab.append(input,` ${label}${input.disabled?' (unavailable)':''}`);by(dialog,'layers').append(lab);
-    }
-    status.textContent=world.fromPack?`${stats.features} mapped regions · 1 m voxel outlines · EA terrain (where covered)`:`${stats.features} OSM outlines · flat terrain (LiDAR unavailable)`;
-    schedule();
-  };
-  setMode(0);fit();
-  try{
-    worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'});
-    worker.onmessage=({data})=>{
-      if(expired)return;
-      if(data.message)status.textContent=data.message;
-      else{worker.terminate();worker=null;if(data.error)status.textContent='The scene could not be prepared. Return to the game.';else renderScene(data.result);}
+    setMode(uniforms.mode.value);refreshLayers();schedule();
+    return ()=>{
+      const removed=new Set(list.map(([,mesh])=>mesh));
+      if(tour&&removed.has(tour.mesh))stopTour();
+      for(const [kind,m] of list){scene.remove(m);disposeGeometries(m);const items=meshes.get(kind);items.splice(items.indexOf(m),1);}
+      for(const items of [buildingMeshes,detailMeshes])for(let j=items.length-1;j>=0;j--)if(removed.has(items[j]))items.splice(j,1);
+      for(let j=features.length-1;j>=0;j--)if(removed.has(features[j][1]))features.splice(j,1);
+      if(selection&&!features.some(([f])=>f===selection))selectFeature(null);
+      cursor=-1;refreshLayers();schedule();
     };
-    worker.onerror=()=>{status.textContent='The geometry worker could not start. Return to the game.';worker?.terminate();worker=null;};
-    worker.postMessage(fromWorld(world));
-  }catch{status.textContent='The geometry worker is unavailable. Return to the game.';}
+  }
+  function disposeGeometries(mesh){
+    if(mesh.userData.detail){mesh.userData.detail.low.dispose();mesh.userData.detail.high.dispose();}
+    else mesh.geometry?.dispose();
+  }
+  function refreshLayers(){
+    for(const [kind,[label]] of Object.entries(TILE_LAYERS)){
+      if(!controls.has(kind)){
+        const lab=text('label','');lab.className='dt-option';const input=document.createElement('input');input.type='checkbox';input.checked=true;
+        const caption=document.createTextNode('');lab.append(input,caption);by(dialog,'layers').append(lab);const control={input,caption,wanted:true};controls.set(kind,control);
+        input.onchange=()=>{control.wanted=input.checked;for(const m of meshes.get(kind)||[]){m.visible=input.checked;m.userData.enabled=input.checked;}
+          if(kind==='building'&&!input.checked){stopTour();selectFeature(null);}refreshLayers();schedule();};
+      }
+      const {input,caption,wanted}=controls.get(kind);input.disabled=!(meshes.get(kind)?.length);input.checked=!input.disabled&&wanted;caption.textContent=` ${label}${input.disabled?' (unavailable)':''}`;
+    }
+    button(dialog,'browse').disabled=!features.length||!controls.get('building').input.checked;
+  }
+  function baseWorker(data,manifest){
+    try{
+      worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'});
+      worker.onmessage=({data:message})=>{
+        if(expired)return;
+        if(message.message){status.textContent=message.message;return;}
+        worker.terminate();worker=null;
+        if(message.error){status.textContent='The scene could not be prepared. Return to the game.';return;}
+        stats=message.result.stats;installBatches(message.result);
+        if(!manifest){status.textContent=world.fromPack?`${stats.features} mapped regions · 1 m voxel outlines · EA terrain (where covered)${usingVectors?' · local vector service unavailable':''}`:`${stats.features} OSM outlines · flat terrain (LiDAR unavailable)`;return;}
+        tiles=streamTiles({world,manifest,build:vectorGeom.build,install:(_,r)=>installBatches(r),changed:s=>{
+          canvas.dataset.tilesLoaded=s.loaded;canvas.dataset.tilesPending=s.loading;
+          status.textContent=`${features.length} source footprints · ${s.loaded}/${s.wanted} selected tiles${s.failed?' · tile load failed, reopen to retry':''} · local vectors`;
+          schedule();
+        }});
+        schedule();
+      };
+      worker.onerror=()=>{status.textContent='The geometry worker could not start. Return to the game.';worker?.terminate();worker=null;};
+      worker.postMessage(data);
+    }catch{status.textContent='The geometry worker is unavailable. Return to the game.';}
+  }
+  setMode(0);fit();
+  const baseData=fromWorld(world);
+  if(canUseLocalVectors(location,world)){
+    usingVectors=true;status.textContent='Checking the local vector snapshot…';
+    getManifest(world,fetch,AbortSignal.any([previewOrigin.signal,AbortSignal.timeout(60000)])).then(manifest=>{
+      if(expired)return;
+      vectorGeom=tileWorker(world);
+      // Preserve the existing terrain and water-cell layer. Only supported
+      // building and road/path geometry is replaced by source vectors.
+      baseWorker({...baseData,buildings:[],btop:null,bmat:null,lines:[]},manifest);
+    }).catch(()=>{if(!expired)baseWorker(baseData,null);});
+  }else baseWorker(baseData,null);
   return ()=>{
-    expired=true;if(raf)cancelAnimationFrame(raf);worker?.terminate();ro.disconnect();media.removeEventListener('change',reduced);
-    scene.traverse(o=>o.geometry?.dispose());for(const material of materials.values())material.dispose();outline?.material.dispose();
+    expired=true;if(raf)cancelAnimationFrame(raf);previewOrigin.abort();tiles?.close();vectorGeom?.close();worker?.terminate();ro.disconnect();media.removeEventListener('change',reduced);
+    scene.traverse(disposeGeometries);for(const material of materials.values())material.dispose();outline?.material.dispose();
     renderer.dispose();canvas.removeEventListener('webglcontextlost',contextLost);renderer.forceContextLoss();
   };
 }
