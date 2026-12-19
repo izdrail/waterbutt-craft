@@ -58,7 +58,7 @@ async function bundle() {
   apply('placeContext:RW?placeContext(RW):null,', '');
   apply('const recover=RW&&!usablePlacePose(RW,o.P,o.placeContext);if(o.P&&!recover)Object.assign(P,o.P);if(recover)RW.restoredAtBuildings=true;', 'if(o.P)Object.assign(P,o.P);');
   apply("toast(recover?'Saved progress kept. Returned to the buildings because the old position was outside the neighbourhood.':'World restored from your last save.')", "toast('World restored from your last save.')");
-  apply("if('serviceWorker'in navigator)addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').catch(()=>{})});", '');
+  apply("if('serviceWorker'in navigator)addEventListener('load',()=>{navigator.serviceWorker.register(ROUTE_V2?'/sw.js':'./sw.js').catch(()=>{})});", '');
   const placeControls = js.match(/\$\('bp'\)\.onclick=.*\n/);
   if (!placeControls) throw new Error('Expected real-place controls');
   apply(placeControls[0], '');

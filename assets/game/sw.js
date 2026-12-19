@@ -1,6 +1,6 @@
 // Water-butt Craft service worker: cache-first, offline-capable (PWA pass).
 // Release checklist: bump this cache name whenever game assets change.
-const C = 'wbc-v9';
+const C = 'wbc-v10';
 const A = [
   './index.html',
   './manifest.webmanifest',
@@ -22,9 +22,13 @@ self.addEventListener('fetch', e => {
   if (e.request.mode === 'navigate') {
     // network-first: a stale cached index.html once shipped an old world loader
     // for days; online visits must always get the current game.
-    e.respondWith(fetch(e.request).then(n => {
-      const cp = n.clone();
-      caches.open(C).then(c => c.put('./index.html', cp));
+    const path = new URL(e.request.url).pathname;
+    const game = path === '/' || path === '/index.html';
+    if (!game) return;
+    e.respondWith(fetch(e.request).then(async n => {
+      // /v2 shares index.html on the server, but must never poison the root
+      // offline entry, especially if a rollback returns a 404 for /v2.
+      if (n.ok) await caches.open(C).then(c => c.put('./index.html', n.clone())).catch(() => {});
       return n;
     }).catch(() => caches.match('./index.html')));
     return;

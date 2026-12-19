@@ -28,7 +28,7 @@ const text=(tag,value)=>Object.assign(document.createElement(tag),{textContent:v
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const link=(name,href)=>Object.assign(document.createElement('a'),{textContent:name,href,target:'_blank',rel:'noopener noreferrer'});
 
-export function mount(world,setGamePreview=()=>{}){
+export function mount(world,setGamePreview=()=>{},browserRoute=false){
   const style=document.createElement('link');style.rel='stylesheet';style.href=new URL('./preview.css',import.meta.url);document.head.append(style);
   const entry=text('button','Digital twin v2');entry.type='button';entry.className='dt-entry';
   const launcher=document.getElementById('find-buildings');
@@ -41,7 +41,13 @@ export function mount(world,setGamePreview=()=>{}){
     window.__wbcTwinOpen=true;setGamePreview(true);
     const keptPaused=()=>setGamePreview(true);document.addEventListener('visibilitychange',keptPaused);
     let cleanup=()=>{};
-    button(dialog,'close').onclick=()=>dialog.close();
+    button(dialog,'close').onclick=()=>browserRoute?location.assign('/'):dialog.close();
+    if(browserRoute){
+      dialog.querySelector('.dt-kicker').textContent='WATER-BUTT CRAFT / BROWSER PREVIEW';
+      const change=link('Change postcode','/v2');change.target='_self';change.className='dt-change';
+      button(dialog,'close').before(change);
+      dialog.addEventListener('cancel',e=>{e.preventDefault();location.assign('/');});
+    }
     dialog.addEventListener('close',()=>{cleanup();window.__wbcTwinOpen=false;document.removeEventListener('visibilitychange',keptPaused);setGamePreview(false);dialog.remove();entry.focus();},{once:true});
     // Keep preview keys and touch events out of the shared gameplay listeners.
     for(const event of ['keydown','keyup','mousedown','mouseup','touchstart','touchmove','touchend'])

@@ -12,3 +12,6 @@
 
 .dt-inspector [data-act=browse],.dt-inspector [data-act=focus]{margin:0 .2rem .2rem 0}
 @media(max-width:420px){.dt-heading{letter-spacing:.08em}.dt-header button{white-space:nowrap;font-size:12px}.dt-kicker{font-size:9px;letter-spacing:.08em}.dt-inspector [data-act]{min-height:30px}}
+
+.dt-change{margin-left:auto;white-space:nowrap;font-size:12px}
+@media(max-width:420px){.dt-change{white-space:normal}}

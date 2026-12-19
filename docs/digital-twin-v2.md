@@ -6,7 +6,18 @@ Start from the repo root:
 python3 -m http.server 3000 --bind 127.0.0.1 --directory assets/game
 ```
 
-Open `http://localhost:3000/?place=E8%203PN&twin=2`. Wait for the existing postcode loader, then choose **Digital twin v2**. Return with **Back to game** or Escape. Change postcode through the existing game dialog; the local preview flag is kept. No preview code is loaded without `twin=2`, outside loopback, or inside the Android bridge. The normal game, stores, save format, service worker and Android workflow are unchanged. There is no production switch in this PR. Devvit still uses its own screen and strips the prototype boot path; its generated files match the baseline byte for byte.
+For a local static-server test open `http://localhost:3000/?place=E8%203PN&twin=2`. The
+browser image maps **`/v2`** to a dedicated postcode entry, or loads a saved link
+such as `/v2?place=E8%203PN` directly into the preview. `/v2/` also serves the same game document without a redirect. **Change postcode** returns to the dedicated entry and
+**Back to game** opens `/`. On the hosted origin, adding `twin=2` to `/` does
+nothing. The root game, Android bridge, stores and save format are unchanged.
+The browser service worker caches v2 assets on demand and keeps the root
+navigation cache separate from v2 responses, including post-rollback errors. A compatibility rollback serves the exact prior NPC HTML for both v2 spellings instead of a 404 or redirect, protecting existing v9 caches.
+Devvit strips the v2 boot path; its generated files match the baseline.
+
+Python's static server does not implement the `/v2` alias. To exercise the
+exact browser route, use `docker build -t waterbutt-local .` and
+`docker run --rm -p 127.0.0.1:3000:80 waterbutt-local` instead.
 
 ## What is included
 
@@ -18,7 +29,7 @@ Open `http://localhost:3000/?place=E8%203PN&twin=2`. Wait for the existing postc
 
 ## Data and release gaps
 
-The current pack does not export original vectors, per-building LiDAR confidence or IDs, or raw DSM, and has no protected property/assessment, rainfall, catchment, or flood contract. Unsupported modes are labelled and disabled. No Storm Lab value is used as real-world risk. Exact vector join and roof data need an additive Worldpack contract; dynamic assessments should come from an agreed data source, separately from static geographic tiles. Cross-repo implementation, deploying, enabling the feature on a non-loopback host and APK/Reddit delivery are outside this preview.
+The current pack does not export original vectors, per-building LiDAR confidence or IDs, or raw DSM, and has no protected property/assessment, rainfall, catchment, or flood contract. Unsupported modes are labelled and disabled. No Storm Lab value is used as real-world risk. Exact vector join and roof data need an additive Worldpack contract; dynamic assessments should come from an agreed data source, separately from static geographic tiles. Cross-repo implementation, enabling by default, and APK/Reddit delivery are outside this preview.
 
 District culling is not viewport-based network loading. True city-scale operation still needs streaming, distance-based LOD, a stable source feature index, and hardware profiling. The existing pack service covers England and limits each square to 800 m; do not load experimental city data into that server to exercise the renderer.
 
