@@ -71,7 +71,7 @@ secrets exist.
 
 ## Tests
 
-`node --test test/` and `flutter test` (both run in CI on every push/PR).
+`node --test test/*.test.mjs` and `flutter test` (the Android workflow runs on main, matching version tags, or manual dispatch).
 
 ### Saved real-place camera recovery (0.3.8)
 
@@ -93,3 +93,20 @@ network-first.
 ## Reddit development build
 
 See [Water-butt Craft for Reddit](reddit/README.md) for the Devvit build, browser smoke tests, and private playtest steps. The Reddit edition packages the built-in demo world; the full web build and Android edition still have real-place mode.
+
+## Demo residents
+
+In the built-in demo, expand **Neighbourhood NPCs** to watch Nia, Iris and Moss.
+Press **R** for steady rain or **T** for a storm. They can patrol, check runoff,
+walk to the porch for shelter, or stop to rest. The panel shows each decision
+along with the rain, tank and tiredness inputs. Moss heads for the porch in rain
+that Nia and Iris will stay out in. Blocks in their way stop them until cleared.
+
+Each resident runs a separately trained 3-input, 12-hidden-unit, 4-output
+neural network in the browser, offline. The training set is synthetic and
+reflects different designer-authored priorities. To regenerate the weights,
+run `node tool/train-npc-models.mjs`. No remote service, live learning, save
+changes or autonomous edits to the player's world. NPCs are decorative with
+respect to players and the water simulation. The same demo assets ship in the
+PWA and Android wrapper, and Reddit NPCs are local to each visitor. Real-place
+postcode worlds do not spawn these demo residents.

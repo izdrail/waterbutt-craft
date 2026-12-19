@@ -86,6 +86,7 @@ async function bundle() {
     writeFile(new URL('game.html', client), page),
     writeFile(new URL('game.js', client), js),
     writeFile(new URL('game.css', client), style[1] + '\n' + rules.join('\n') + '\n' + await readFile(new URL('game.css', source), 'utf8')),
+    ...['npc-models.js','npc.js'].map(name => cp(new URL(name, game), new URL(name, client))),
     cp(new URL('vendor/', game), new URL('vendor/', client), { recursive: true }),
     cp(new URL('icon-192.png', game), new URL('icon-192.png', client)),
     cp(new URL('splash.html', source), new URL('splash.html', client)),

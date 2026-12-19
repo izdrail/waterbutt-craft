@@ -36,21 +36,32 @@ canvas{display:block;width:100%;height:100%}
 #jbtn{position:fixed;right:18px;bottom:calc(24px + env(safe-area-inset-bottom,0px));width:64px;height:64px;border-radius:50%;background:#3a6fb0cc;color:#fff;border:2px solid #ffffff44;font:700 13px system-ui;display:none;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;z-index:4}
 body.touch #joy,body.touch #jbtn{display:flex}
 body.touch #attr{right:96px;max-width:280px;font-size:10px}
-body.touch #help{display:none}body.touch #p{width:208px;font-size:12px}
+body.touch #help{display:none}body.touch #p{box-sizing:border-box;width:232px;font-size:12px}
+#npc-panel{margin-top:9px;border-top:1px solid #ffffff29;padding-top:6px}
+body.touch #npc-panel{margin:0 0 6px;border-top:0;border-bottom:1px solid #ffffff29;padding:0 0 6px}
+body.touch #npc-panel summary{min-height:32px;display:list-item;align-content:center}
+#npc-panel summary{cursor:pointer;font-weight:700;color:#edf3fc}
+.npc-sensors{color:#bcd;font-size:11px;margin:3px 0}
+#npc-panel ul{margin:0;padding:0;list-style:none}
+#npc-panel li{display:grid;grid-template-columns:37px 1fr auto;gap:5px;align-items:baseline;margin:2px 0}
+#npc-panel li b{font-size:inherit}.npc-fatigue{font-size:10px;color:#bcd}
 #attr{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));background:#0008;color:#fff;padding:6px 10px;border-radius:8px;font-size:11px;max-width:340px;display:none;text-align:right;z-index:3}
 </style></head><body>
 <div id="p"><b id="pt"></b><div id="pd"></div>
 <div class="m">Water-butt<i><u id="b1"></u></i></div>
 <div class="m">Down the drain<i><u id="b2"></u></i></div>
 <div class="m">River health<i><u id="b3"></u></i></div><div id="st"></div>
-<div class="bt"><button id="bs">Standard (N)</button><button id="bl">Leaky (N)</button></div><div class="bt" style="margin-top:6px"><button id="bg">Guide (H)</button><button id="bk">Storm (T)</button><button id="bL">Storm Lab (L)</button></div><div class="bt" style="margin-top:6px"><button id="bp">Real place (P)</button></div></div>
+<div class="bt"><button id="bs">Standard (N)</button><button id="bl">Leaky (N)</button></div><div class="bt" style="margin-top:6px"><button id="bg">Guide (H)</button><button id="bk">Storm (T)</button><button id="bL">Storm Lab (L)</button></div><div class="bt" style="margin-top:6px"><button id="bp">Real place (P)</button></div>
+<details id="npc-panel" hidden><summary>Neighbourhood NPCs</summary><p class="npc-sensors"></p><ul></ul></details></div>
 <div id="lb"></div><button id="find-buildings" style="display:none;position:fixed;left:12px;top:12px;z-index:6;padding:10px 14px;border:0;border-radius:7px;background:#3a6fb0;color:#fff;font:inherit;cursor:pointer">Find buildings</button>
 <div id="hb"></div><div id="msg"></div><div id="cx"></div>
 <div id="help">WASD move · Space jump · Mouse look (arrows too)<br>Click break · Right-click place · 1-5 blocks<br>R rain · N leaky · E empty butt · X x-ray · F fly<br>G god mode: noclip flight, wheel = speed, Space/Shift = up/down<br>Right-click the door, toilets, taps, shower and washer to use the water</div>
 <div id="attr"></div>
 <div id='place' class='md'><div class='mb'><h3>Visit a real place (UK)</h3><p>Type a UK postcode and the game rebuilds that neighbourhood as a digital twin: real building outlines, roads, water and trees from OpenStreetMap, located with postcodes.io. Building heights are real only where mappers recorded them - most are estimates. Terrain is flat in this version (measured LiDAR terrain needs the server builder).</p><p><input id='pc' placeholder='e.g. SS12 0AX' inputmode='text' autocomplete='postal-code'> <button id='pgo'>Go</button> <button id='pdemo' style='display:none'>Back to demo world</button></p><p id='pst' style='color:#9ab'></p><p><small>Needs internet for the lookup. Storm and Storm Lab stay in the demo world in this version.</small></p><button id='x3'>Close (Esc)</button></div></div>
-<div id='scada' class='md'></div><div id='lab' class='md'></div><div id='guide' class='md'><div class='mb'><h3>How to play</h3><p><b>Move:</b> WASD, Space jump, Shift run, mouse look. <b>G</b> god mode (noclip, wheel = speed), <b>F</b> fly, <b>X</b> x-ray to see the pipes underground, 1-5 pick block, left-click break, right-click place.</p><p><b>Weather:</b> <b>R</b> rain, <b>T</b> storm (3x rain), <b>N</b> standard or leaky butt, <b>E</b> empty the butt onto the garden.</p><p><b>Rainwater system:</b> roof → gutters → first-flush diverter and downpipe → water-butt. Leaves slowly clog the gutters (shown in the panel): right-click a gutter to clear it, otherwise less water reaches the butt. When the butt is full the overflow goes down the sewer to the treatment works. The green roof and solar panels are on top; use the stairs on the east side or god mode.</p><p><b>Inside the house (right-click):</b> front door, toilets, shower and washing machine (rainwater, falling back to mains if the butt is low), basin and kitchen tap (mains from the water tower).</p><p><b>Treatment works (right-click):</b> each tank to learn its stage; the screen rake, sludge pump, aeration blower, chlorine dosing unit and effluent sampler; the console in the office opens the control room. The river can be sampled too.</p><p><b>Storm Lab (L):</b> design a storm (rainfall depth and duration), choose the catchment (roof) area, a green roof, the butt volume, the slow-drain hose (fitted or removed, outlet height and drain rate) or remove the butt altogether, and set the sewer capacity. Charts show the rainfall hyetograph, the outflow hydrograph and the water held in the butt, compared with no attenuation. Press Run to watch the storm in the world: clouds darken, the rain gauge fills, and if the sewer is overwhelmed the manhole on the lawn surcharges, pops its lid and floods.</p><p><b>Goal:</b> use rainwater, keep the works inside its discharge permit through a storm (T), avoid storm-overflow spills and keep the river health bar and fish alive.</p><button id='x2'>Close (Esc / H)</button></div></div><div id="ov"><div>Click to play<small>R rain · T storm · X x-ray · G god mode · H full guide</small></div></div>
+<div id='scada' class='md'></div><div id='lab' class='md'></div><div id='guide' class='md'><div class='mb'><h3>How to play</h3><p><b>Move:</b> WASD, Space jump, Shift run, mouse look. <b>G</b> god mode (noclip, wheel = speed), <b>F</b> fly, <b>X</b> x-ray to see the pipes underground, 1-5 pick block, left-click break, right-click place.</p><p><b>Weather:</b> <b>R</b> rain, <b>T</b> storm (3x rain), <b>N</b> standard or leaky butt, <b>E</b> empty the butt onto the garden.</p><p><b>Rainwater system:</b> roof → gutters → first-flush diverter and downpipe → water-butt. Leaves slowly clog the gutters (shown in the panel): right-click a gutter to clear it, otherwise less water reaches the butt. When the butt is full the overflow goes down the sewer to the treatment works. The green roof and solar panels are on top; use the stairs on the east side or god mode.</p><p><b>Inside the house (right-click):</b> front door, toilets, shower and washing machine (rainwater, falling back to mains if the butt is low), basin and kitchen tap (mains from the water tower).</p><p><b>Treatment works (right-click):</b> each tank to learn its stage; the screen rake, sludge pump, aeration blower, chlorine dosing unit and effluent sampler; the console in the office opens the control room. The river can be sampled too.</p><p><b>Storm Lab (L):</b> design a storm (rainfall depth and duration), choose the catchment (roof) area, a green roof, the butt volume, the slow-drain hose (fitted or removed, outlet height and drain rate) or remove the butt altogether, and set the sewer capacity. Charts show the rainfall hyetograph, the outflow hydrograph and the water held in the butt, compared with no attenuation. Press Run to watch the storm in the world: clouds darken, the rain gauge fills, and if the sewer is overwhelmed the manhole on the lawn surcharges, pops its lid and floods.</p><p><b>Neighbours (demo world):</b> Each resident has a separate neural network. Its inputs are rain intensity, the water-butt level and how tired it is. Expand Neighbourhood NPCs in the panel to watch their decisions. Try rain (R), then a storm (T). They do not change your water supply or blocks.</p><p><b>Goal:</b> use rainwater, keep the works inside its discharge permit through a storm (T), avoid storm-overflow spills and keep the river health bar and fish alive.</p><button id='x2'>Close (Esc / H)</button></div></div><div id="ov"><div>Click to play<small>R rain · T storm · X x-ray · G god mode · H full guide</small></div></div>
 <script src="./vendor/three.min.js"></script>
+<script src="./npc-models.js"></script>
+<script src="./npc.js"></script>
 <script>
 const T=THREE,$=id=>document.getElementById(id);
 let seed=7;const R=()=>(seed=seed*16807%2147483647)/2147483647;
@@ -461,7 +472,7 @@ function hit(x,y,z){for(let a=Math.floor(x-.3+.5);a<=Math.floor(x+.3+.5);a++)for
 const key={};let sel=0;const HB=[8,2,9,3,6];
 HB.forEach((t,i)=>{const d=document.createElement('div');const tt=Array.isArray(mats[t])?mats[t][0].map:mats[t].map;d.style.backgroundImage=`url(${tt.image.toDataURL()})`;$('hb').appendChild(d)});
 const hbSel=()=>[...$('hb').children].forEach((d,i)=>d.classList.toggle('on',i==sel));hbSel();
-const ov=$('ov');const ovClick=()=>{ov.style.display='none';try{const pl=ren.domElement.requestPointerLock();if(pl&&pl.catch)pl.catch(()=>{})}catch(e){}};ov.onclick=ovClick;
+const ov=$('ov');const ovClick=()=>{ov.style.display='none';if(IS_TOUCH)return;try{const pl=ren.domElement.requestPointerLock();if(pl&&pl.catch)pl.catch(()=>{})}catch(e){}};ov.onclick=ovClick;
 let uiOpen=0,uc=0;document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&ov.style.display==='none'&&!uiOpen)ov.style.display=''});
 addEventListener('mousemove',e=>{if(document.pointerLockElement){P.yaw-=e.movementX*.0024;P.pitch=Math.max(-1.55,Math.min(1.55,P.pitch-e.movementY*.0024))}});
 addEventListener('contextmenu',e=>e.preventDefault());
@@ -498,7 +509,11 @@ setInterval(()=>{if(dirty)save()},15000);
 if('serviceWorker'in navigator)addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').catch(()=>{})});
 // touch: left virtual joystick to move, drag right side to look, tap to break, hold to place/use
 const IS_TOUCH=matchMedia('(pointer:coarse)').matches||'ontouchstart'in window;
-if(IS_TOUCH){document.body.classList.add('touch');
+const npcPanel=$('npc-panel');
+const updateNpcs=RWQ?null:WbcNpc.mount({T,scene,panel:npcPanel,
+walkable:(x,z)=>GEN.has(cid(Math.floor(x+.5),Math.floor(z+.5)))&&solid(Math.round(x),0,Math.round(z))&&!hit(x,.5,z)});
+if(!RWQ&&!IS_TOUCH)npcPanel.open=true;
+if(IS_TOUCH){document.body.classList.add('touch');if(updateNpcs)$('p').prepend(npcPanel);
 const joy=document.createElement('div');joy.id='joy';joy.innerHTML='<div id="joyk"></div>';document.body.appendChild(joy);
 const jb=document.createElement('div');jb.id='jbtn';jb.textContent='JUMP';document.body.appendChild(jb);
 const knob=joy.firstChild;let joyId=-1,lookId=-1,tapId=-1,joyCx=0,joyCy=0,lookX=0,lookY=0,tapX=0,tapY=0,tapT=0,holdT=0,held=0;
@@ -524,7 +539,7 @@ tapId=-1}}};
 document.addEventListener('touchend',tEnd);document.addEventListener('touchcancel',tEnd);
 $('ov').innerHTML='<div>Tap to play<small>left pad to move · drag to look · tap to break · hold to place/use</small></div>'}
 
-addEventListener('mousedown',e=>{if(uiOpen||ov.style.display!=='none'||e.target.tagName=='BUTTON')return;const r=ray();if(!r)return;
+addEventListener('mousedown',e=>{if(uiOpen||ov.style.display!=='none'||e.target.tagName=='BUTTON')return;if(e.target.closest?.('#npc-panel'))return;const r=ray();if(!r)return;
 if(e.button==0){if(r.c[1]>-6){del(...r.c);edits.set(K(...r.c),0);CH.get(cid(r.c[0],r.c[2])).s=1;rebuild(r.c[0],r.c[2])}}
 else if(e.button==2){const tt=W.get(K(...r.c));if(INT[tt]){INT[tt](...r.c);return}const[a,b,c]=r.p;if(solid(a,b,c))return;set(a,b,c,HB[sel]);if(hit(P.x,P.y,P.z)){del(a,b,c);edits.set(K(a,b,c),0)}else{edits.set(K(a,b,c),HB[sel]);CH.get(cid(a,c)).s=1;rebuild(a,c)}}dirty=1});
 
@@ -552,7 +567,7 @@ if(!RWQ)sim(dt);
 // visuals
 if(!RW){for(let i=0;i<FL.length;i++){const k=Math.max(.05,S.g*(.6+.4*((i*37)%10)/10)),sh=.1+.9*k;dm.scale.set(1,sh,1);dm.position.set(FL[i][0],1.5+sh/2,FL[i][1]);dm.updateMatrix();stems.setMatrixAt(i,dm.matrix);dm.scale.set(1,k>.35?1:.01,1);dm.position.y=1.5+sh+.1;dm.updateMatrix();heads.setMatrixAt(i,dm.matrix)}dm.scale.set(1,1,1);stems.instanceMatrix.needsUpdate=heads.instanceMatrix.needsUpdate=true;
 S.wf=Math.max(0,S.wf-dt);wst.visible=S.wf>0;if(S.wf>0){for(let i=0;i<NW;i++){const q=(S.t*5+i*42/NW)%42;if(q<5)dm.position.set(3,-q,5);else if(q<10)dm.position.set(3,-5,5-(q-5));else dm.position.set(3+(q-10),-5,0);dm.updateMatrix();wst.setMatrixAt(i,dm.matrix)}wst.instanceMatrix.needsUpdate=true}
-lab2(dt);plant(dt);S.gc=Math.min(1,S.gc+(S.rain?.006:.002)*dt);if(uiOpen&&++uc%6==0&&$('scada').style.display=='flex')scUp();
+lab2(dt);if(updateNpcs)updateNpcs(dt,S.rain?RAIN.i:0,S.level);plant(dt);S.gc=Math.min(1,S.gc+(S.rain?.006:.002)*dt);if(uiOpen&&++uc%6==0&&$('scada').style.display=='flex')scUp();
 slm.scale.y=Math.max(.01,PL.slu*1.8);slm.position.y=.5+slm.scale.y/2;
 bub.visible=PL.aer>0;if(PL.aer>0){for(let i=0;i<24;i++){const ph=(S.t*(.5+PL.aer*.4)+i*.37)%1;dm.position.set(40.6+(i*7%5)*.35,.6+ph*1.9,-1.6+(i*3%5)*.8);dm.updateMatrix();bub.setMatrixAt(i,dm.matrix)}bub.instanceMatrix.needsUpdate=true}
 const rc=1-PL.hl;mats[22].color.setRGB(1-rc*.45,1-rc*.5,1-rc*.75);
