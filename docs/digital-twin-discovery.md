@@ -1,0 +1,23 @@
+# Water-butt Craft v2 discovery
+
+Baseline: `e7fd78c7c16c139e904b68843ab93b5c398117d8`, tree `48ce8ae178c3149373e747c625b7f87d5dbc3626`. The browser/PWA is plain HTML and JS, uses the local Three.js r128, and ships from static nginx. Flutter opens those assets in a WebView and provides a native postcode HTTP bridge. The Devvit build rewrites the game for Reddit, with its own server and multiplayer; it strips the normal postcode loader. No Ionic or existing 2D map exists in this repository. The existing first-person game is the fallback, while v2 adds a plan view of the same scene.
+
+| Need | Verified source | Integration decision |
+| --- | --- | --- |
+| Postcode/data cache | `loadWorld`, `loadOSM`, `unpackWorld` in `assets/game/index.html`; same IndexedDB entries | Use the already loaded data. Do not add Overpass queries, credentials, or paid services. |
+| Building outlines, roads, water | Worldpack builder `main.py`; OSM ways in the game fallback | Preserve existing fallback vectors. The primary `wbc-world/1.3` output has one-metre raster masks; retain their bounds/shape but do not pretend recovered regions are original legal or addressable footprints. |
+| DTM, DSM, heights, projection | Worldpack raster contract `pack.py`, [live API](https://worldpack.izdrail.com/openapi.json) | Server projects WGS84 to BNG (EPSG:27700), uses EA 1 m DTM and DSM-DTM before OSM tags and a default. Reuse local pack coordinates, coverage and terrain samples. The raster is rounded/clamped and DSM, per-feature source and original IDs are not exported. Do not claim the model is surveyed. |
+| Roof geometry, rainfall, harvesting, flood and catchments | `genRW` draws stylized roofs; Storm Lab in `index.html` models a hypothetical catchment, tank and sewer. The production Worldpack API exposes only world and health. | No georeferenced roof planes, authoritative postcode risk, property assessments, or watershed data contract exists here. Show unavailable fields. No invented estimates based on Storm Lab and no calls to ORW or RACT. |
+| GeoJSON / coordinate conversion | Worldpack Shapely/pyproj and local OSM transform | Keep projection at data boundary. Geometry accepts local Polygon/MultiPolygon with holes; do not add a second geospatial server or reinterpret WGS84 coordinates as metres. |
+
+## Reference review
+
+- [thepearson/procedural-city](https://github.com/thepearson/procedural-city), MIT: Three.js/Vite/GLSL. Shader road visuals and uniform-driven atmosphere are useful; procedural roads/noise terrain are inappropriate here.
+- [jstrait/city-tour](https://github.com/jstrait/city-tour), MIT: decouples terrain/road/building blueprints from meshes and supports a camera tour. Keep source data, renderer and camera director independent rather than generating imaginary lots.
+- [threex.proceduralcity](https://github.com/jeromeetienne/threex.proceduralcity), MIT: combines traditional procedural building geometry and uses a shared material/texture. Use indexed BufferGeometry per district, not its old Three.js APIs or code.
+- [Bengaluru2077-G](https://github.com/Siddhubn/Bengaluru2077-G) documents worker-generated merged meshes and shared shader-mode uniforms. It is a comparable example, not the claimed Hyderabad demo. [Small Hyderabad](https://github.com/droynvoss/small-hyderabad) uses a different miniature design and is GPL-3.0. [DataSutram's Hyderabad WebGL demo](https://projects.datasutram.com/hyd_demo1.html) does not identify the requested footprint/road counts or download size. Exact and variant searches did not verify the described 54,005-building, 20,471-road or 100 KB claims. No external code used.
+- [Three.js BufferGeometry](https://threejs.org/docs/#api/en/core/BufferGeometry) is the render buffer boundary. See [OSM copyright](https://www.openstreetmap.org/copyright) and [OSMF attribution guidance](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines); keep in-view attribution and provider provenance. Before distributing a new extracted/adapted OSM database, review ODbL attribution and share-alike at the database boundary, separately from source code licensing.
+
+## Next data contract
+
+For exact outlines, original feature IDs, per-building measured/estimated status and coverage, extend the existing Worldpack builder at its pre-raster BNG geometry boundary. Document a versioned optional vector payload, preserve v1 bytes/clients and cache locality, and keep property/risk assessments separate from static map tiles under the existing authorisation rules. Such a change is not part of this frontend preview. Large-area production delivery should stream versioned vector tiles instead of making a city-wide browser request.

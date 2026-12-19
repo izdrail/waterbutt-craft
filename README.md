@@ -110,3 +110,9 @@ changes or autonomous edits to the player's world. NPCs are decorative with
 respect to players and the water simulation. The same demo assets ship in the
 PWA and Android wrapper, and Reddit NPCs are local to each visitor. Real-place
 postcode worlds do not spawn these demo residents.
+
+## Digital twin v2 local preview
+
+See [local setup, scope and testing](docs/digital-twin-v2.md). This preview uses
+existing postcode data and is opt-in on loopback only. The normal browser game,
+Android build and Reddit game are unchanged by enabling it locally.
