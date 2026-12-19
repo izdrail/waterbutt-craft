@@ -74,7 +74,7 @@ async function run(){
     await screenshot(page,'shelter');
     console.log('storm shelter positions:',await page.evaluate(positions));
     await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller),null,{timeout:15000});
-    const cached=await page.evaluate(async()=>Promise.all(['./npc-models.js','./npc.js?v=11'].map(x=>caches.match(x).then(Boolean))));
+    const cached=await page.evaluate(async()=>Promise.all(['./npc-models.js','./npc.js?v=12'].map(x=>caches.match(x).then(Boolean))));
     assert.deepEqual(cached,[true,true]);
     await ctx.setOffline(true);
     await page.reload({waitUntil:'load'});

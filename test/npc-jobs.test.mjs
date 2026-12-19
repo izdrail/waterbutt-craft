@@ -98,3 +98,17 @@ test('maintenance reduces small amounts only, preserves other settings and recor
   assert.equal(sim.perform(gauge),'12 mm/h · tank 45%');assert.equal(dirty,3);
   assert.deepEqual([plant.aer,plant.chl,plant.gate,house.level],[2,2,true,.45]);
 });
+
+test('roster distinguishes a distant unloaded worksite from a loaded site with no valid path',()=>{
+  const crew=createCrew(rng(12));
+  const context={walkable:()=>false,present:()=>true,urgency:()=>0,perform:()=>''};
+  placeCrew(crew,context.walkable,()=>false);
+  assert.deepEqual(Array.from(crew,n=>tickWorker(n,.05,0,context)),['At the treatment works','At the treatment works','At the treatment works','Near the house','Near the house']);
+  assert.ok(crew.every(n=>!n.visible));
+  placeCrew(crew,context.walkable,()=>true);
+  assert.ok(crew.every(n=>tickWorker(n,.05,0,context)==='Waiting for a clear work area'));
+  placeCrew(crew,walk,()=>true,rng(12));
+  assert.ok(crew.every(n=>n.ready));
+  placeCrew(crew,context.walkable,()=>false);
+  assert.equal(tickWorker(crew[0],.05,0,context),'At the treatment works');
+});
