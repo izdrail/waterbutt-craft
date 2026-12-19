@@ -46,6 +46,7 @@ async function bundle() {
 
   let js = script[1];
   const apply = (from, to) => { js = replaceOne(js, from, to); };
+  apply("const useWorkCrews = typeof TwinBridge === 'undefined' && !ROUTE_V2;", 'const useWorkCrews = false;');
   const realPlace = js.match(/\/\/ ---- real-place mode[\s\S]*?(?=const K=)/);
   const realPlaceBoot = js.match(/\nframe\(\);[\s\S]*$/);
   if (!realPlace || !realPlaceBoot) throw new Error('Expected the shared real-place implementation');

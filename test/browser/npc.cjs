@@ -17,8 +17,8 @@ const server=http.createServer(async(req,res)=>{
   }catch{res.writeHead(404).end();}
 });
 const viewport={width:1100,height:700};
-const statuses=()=>Array.from(document.querySelectorAll('#npc-panel li span:not(.npc-fatigue)'),e=>e.textContent);
-const positions=()=>scene.children.filter(m=>m.name.startsWith('resident:')).map(m=>({z:m.position.z,visible:m.visible}));
+const statuses=()=>Array.from(document.querySelectorAll('#npc-panel li:not(.npc-worker) span:not(.npc-fatigue)'),e=>e.textContent);
+const positions=()=>scene.children.filter(m=>['resident:Nia','resident:Iris','resident:Moss'].includes(m.name)).map(m=>({z:m.position.z,visible:m.visible}));
 const out=process.env.WBC_SCREENSHOTS;
 const screenshot=async(page,name)=>{
   if(!out)return;
@@ -33,7 +33,7 @@ const softenWebGL=page=>page.evaluate(()=>{
   ren.render=(s,c)=>{const now=performance.now();if(now>=next){next=now+425;render(s,c);}};
 });
 const waitStates=(page,expected)=>page.waitForFunction(expected=>{
-  const states=Array.from(document.querySelectorAll('#npc-panel li span:not(.npc-fatigue)'),e=>e.textContent);
+  const states=Array.from(document.querySelectorAll('#npc-panel li:not(.npc-worker) span:not(.npc-fatigue)'),e=>e.textContent);
   return JSON.stringify(states)===JSON.stringify(expected);
 },expected,{timeout:20000});
 
@@ -49,7 +49,7 @@ async function run(){
     await ctx.route('**/*',r=>r.request().url().startsWith(base+'/')?r.continue():r.abort());
     await page.goto(base);
     await softenWebGL(page);
-    await page.waitForFunction(()=>document.querySelectorAll('#npc-panel li').length===3);
+    await page.waitForFunction(()=>document.querySelectorAll('#npc-panel li:not(.npc-worker)').length===3);
     await page.locator('#ov').click();
     await waitStates(page,['Patrolling','Patrolling','Patrolling']);
     const start=await page.evaluate(positions);
@@ -58,7 +58,7 @@ async function run(){
     await screenshot(page,'dry');
     await page.keyboard.press('KeyR');
     await page.waitForFunction(()=>{
-      const s=[...document.querySelectorAll('#npc-panel li span:not(.npc-fatigue)')].map(e=>e.textContent);
+      const s=[...document.querySelectorAll('#npc-panel li:not(.npc-worker) span:not(.npc-fatigue)')].map(e=>e.textContent);
       return s[0]==='Checking runoff' && s[1]==='Checking runoff' && ['Seeking shelter','Under shelter'].includes(s[2]);
     },null,{timeout:20000});
     await screenshot(page,'steady-rain');
@@ -74,11 +74,11 @@ async function run(){
     await screenshot(page,'shelter');
     console.log('storm shelter positions:',await page.evaluate(positions));
     await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller),null,{timeout:15000});
-    const cached=await page.evaluate(async()=>Promise.all(['./npc-models.js','./npc.js'].map(x=>caches.match(x).then(Boolean))));
+    const cached=await page.evaluate(async()=>Promise.all(['./npc-models.js','./npc.js?v=11'].map(x=>caches.match(x).then(Boolean))));
     assert.deepEqual(cached,[true,true]);
     await ctx.setOffline(true);
     await page.reload({waitUntil:'load'});
-    await page.waitForFunction(()=>document.querySelectorAll('#npc-panel li').length===3);
+    await page.waitForFunction(()=>document.querySelectorAll('#npc-panel li:not(.npc-worker)').length===3);
     await page.waitForFunction(()=>[...document.querySelectorAll('#npc-panel li .npc-fatigue')].every(e=>e.textContent.endsWith('% tired')));
     console.log('offline reload:',await page.evaluate(statuses));
     assert.deepEqual(errors,[]);

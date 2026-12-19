@@ -45,6 +45,14 @@ body.touch #npc-panel summary{min-height:32px;display:list-item;align-content:ce
 #npc-panel ul{margin:0;padding:0;list-style:none}
 #npc-panel li{display:grid;grid-template-columns:37px 1fr auto;gap:5px;align-items:baseline;margin:2px 0}
 #npc-panel li b{font-size:inherit}.npc-fatigue{font-size:10px;color:#bcd}
+body.npc-crew-enabled:not(.touch) #p{z-index:1;box-sizing:border-box;width:min(324px,42vw)}
+body.touch.npc-crew-enabled #p{max-height:calc(100vh - 112px - env(safe-area-inset-bottom,0px))}
+.npc-crew-bar{display:flex;justify-content:space-between;align-items:center;margin-top:7px;padding-top:6px;border-top:1px solid #ffffff29}
+.npc-crew-bar button{min-height:28px;background:#3a3b40;color:inherit;border:0;border-radius:5px;padding:3px 9px;font:inherit;cursor:pointer}
+body.touch .npc-crew-bar button{min-height:36px}
+#npc-panel h4{font-size:11px;color:#bcd;margin:7px 0 1px}
+#npc-panel li.npc-worker{grid-template-columns:37px 1fr;margin:3px 0 5px;row-gap:0}
+.npc-worker small{grid-column:2;color:#bcd;font-size:10px}
 #attr{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));background:#0008;color:#fff;padding:6px 10px;border-radius:8px;font-size:11px;max-width:340px;display:none;text-align:right;z-index:3}
 </style></head><body>
 <div id="p"><b id="pt"></b><div id="pd"></div>
@@ -61,7 +69,7 @@ body.touch #npc-panel summary{min-height:32px;display:list-item;align-content:ce
 <div id='scada' class='md'></div><div id='lab' class='md'></div><div id='guide' class='md'><div class='mb'><h3>How to play</h3><p><b>Move:</b> WASD, Space jump, Shift run, mouse look. <b>G</b> god mode (noclip, wheel = speed), <b>F</b> fly, <b>X</b> x-ray to see the pipes underground, 1-5 pick block, left-click break, right-click place.</p><p><b>Weather:</b> <b>R</b> rain, <b>T</b> storm (3x rain), <b>N</b> standard or leaky butt, <b>E</b> empty the butt onto the garden.</p><p><b>Rainwater system:</b> roof → gutters → first-flush diverter and downpipe → water-butt. Leaves slowly clog the gutters (shown in the panel): right-click a gutter to clear it, otherwise less water reaches the butt. When the butt is full the overflow goes down the sewer to the treatment works. The green roof and solar panels are on top; use the stairs on the east side or god mode.</p><p><b>Inside the house (right-click):</b> front door, toilets, shower and washing machine (rainwater, falling back to mains if the butt is low), basin and kitchen tap (mains from the water tower).</p><p><b>Treatment works (right-click):</b> each tank to learn its stage; the screen rake, sludge pump, aeration blower, chlorine dosing unit and effluent sampler; the console in the office opens the control room. The river can be sampled too.</p><p><b>Storm Lab (L):</b> design a storm (rainfall depth and duration), choose the catchment (roof) area, a green roof, the butt volume, the slow-drain hose (fitted or removed, outlet height and drain rate) or remove the butt altogether, and set the sewer capacity. Charts show the rainfall hyetograph, the outflow hydrograph and the water held in the butt, compared with no attenuation. Press Run to watch the storm in the world: clouds darken, the rain gauge fills, and if the sewer is overwhelmed the manhole on the lawn surcharges, pops its lid and floods.</p><p><b>Neighbours (demo world):</b> Each resident has a separate neural network. Its inputs are rain intensity, the water-butt level and how tired it is. Expand Neighbourhood NPCs in the panel to watch their decisions. Try rain (R), then a storm (T). They do not change your water supply or blocks.</p><p><b>Goal:</b> use rainwater, keep the works inside its discharge permit through a storm (T), avoid storm-overflow spills and keep the river health bar and fish alive.</p><button id='x2'>Close (Esc / H)</button></div></div><div id="ov"><div>Click to play<small>R rain · T storm · X x-ray · G god mode · H full guide</small></div></div>
 <script src="./vendor/three.min.js"></script>
 <script src="./npc-models.js"></script>
-<script src="./npc.js"></script>
+<script src="./npc.js?v=11"></script>
 <script>
 const T=THREE,$=id=>document.getElementById(id);
 let seed=7;const R=()=>(seed=seed*16807%2147483647)/2147483647;
@@ -516,7 +524,18 @@ if('serviceWorker'in navigator)addEventListener('load',()=>{navigator.serviceWor
 // touch: left virtual joystick to move, drag right side to look, tap to break, hold to place/use
 const IS_TOUCH=matchMedia('(pointer:coarse)').matches||'ontouchstart'in window;
 const npcPanel=$('npc-panel');
-const updateNpcs=RWQ?null:WbcNpc.mount({T,scene,panel:npcPanel,
+// The new crews are for the browser demo, not the Flutter or Reddit builds.
+const useWorkCrews = typeof TwinBridge === 'undefined' && !ROUTE_V2;
+const staff=useWorkCrews&&!RWQ?{
+  ...WbcNpc.crewSimulation(PL,S,()=>S.rain?RAIN.i:0,qual,()=>{dirty=1}),
+  loaded:([x0,x1,z0,z1])=>{
+    for(let a=x0>>4;a<=x1>>4;a++)for(let b=z0>>4;b<=z1>>4;b++)if(!GEN.has(a+','+b))return false;
+    return true;
+  },
+  present:({target})=>!target||W.get(K(target[0],target[1],target[2]))===target[3],
+  labActive:()=>LAB.on,
+}:null;
+const updateNpcs=RWQ?null:WbcNpc.mount({T,scene,panel:npcPanel,staff,
 walkable:(x,z)=>GEN.has(cid(Math.floor(x+.5),Math.floor(z+.5)))&&solid(Math.round(x),0,Math.round(z))&&!hit(x,.5,z)});
 if(!RWQ&&!IS_TOUCH)npcPanel.open=true;
 if(IS_TOUCH){document.body.classList.add('touch');if(updateNpcs)$('p').prepend(npcPanel);

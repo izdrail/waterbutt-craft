@@ -69,8 +69,8 @@ test('rest recovers energy and makes room for another decision, but storms overr
 
 test('the demo scripts load in order, are precached, and ship with the Android WebView',()=>{
   const html=asset('index.html'), sw=asset('sw.js');
-  for(const name of ['npc-models.js','npc.js']){
-    assert.match(html,new RegExp(`src="\\./${name.replace('.','\\.')}"`));
+  for(const name of ['npc-models.js','npc.js?v=11']){
+    assert.match(html,new RegExp(`src="\\./${name.replace(/[.?]/g,'\\$&')}"`));
     assert.ok(sw.includes(`'./${name}'`));
   }
   assert.ok(html.indexOf('./npc-models.js')<html.indexOf('./npc.js'));
