@@ -13,7 +13,7 @@ const mime={'.js':'text/javascript','.html':'text/html','.webmanifest':'applicat
 const server=createServer(async(req,res)=>{
   const p=new URL(req.url,'http://localhost').pathname;
   if(!/^\/(?:[\w.-]+\/)*[\w.-]*$/.test(p)||p.split('/').includes('..'))return res.writeHead(404).end();
-  const name=['/','/v2','/v2/'].includes(p)?'index.html':p.replace(/^\/v2\/(?=(?:vendor\/|npc|digital-twin\/|icon-192))/, '');
+  const name=['/','/v2','/v2/'].includes(p)?'index.html':p.replace(/^\/v2\/(?=(?:vendor\/|npc|plant-control|digital-twin\/|icon-192))/, '');
   const file=join(assets,name);
   try{
     const data=await fs.readFile(file);
@@ -113,8 +113,8 @@ async function main(){
       });
       await photograph(p,'crew-works',[40,3.4,-17.5,42,2.2,-5.5]);
       console.log('Live cycle, tool labels, pause and rendering passed',JSON.stringify(effects));
-      await cache(p,'wbc-v11');
-      assert.equal(await p.evaluate(async()=>Boolean(await caches.match('/npc.js?v=11'))),true);
+      await cache(p,'wbc-v12');
+      assert.equal(await p.evaluate(async()=>Boolean(await caches.match('/npc.js?v=12'))),true);
       await p.evaluate(()=>{Object.assign(P,{x:4,y:.5,z:-9,god:false,yaw:Math.PI,pitch:-.1});});
       await ctx.setOffline(true);const offline=await p.reload({waitUntil:'domcontentloaded',timeout:15000});
       assert.equal(offline.status(),200);assert.equal(await rows(p).count(),5,JSON.stringify(errors));
@@ -123,7 +123,7 @@ async function main(){
         console.log('offline visibility diagnostics',errors,await staffPositions(p),await rows(p).allTextContents());throw e;
       });
       assert.equal(await rows(p).count(),5);assert.deepEqual(errors,[]);
-      console.log('Fresh v11 offline reload passed');
+      console.log('Fresh v12 offline reload passed');
       const distribution=await staffPositions(p);
       assert.notDeepEqual(distribution.map(n=>[Math.round(n.x),Math.round(n.z)]),first.map(n=>[Math.round(n.x),Math.round(n.z)]));
       console.log('New load randomized positions; first layout:',JSON.stringify(first));
@@ -155,9 +155,9 @@ async function main(){
       assert.equal(await rows(old).count(),0);assert.equal(await old.locator('#npc-panel li').count(),3);
       assets=root;await old.reload({waitUntil:'domcontentloaded',timeout:15000});await soften(old);await waitForStaff(old);assert.equal(await rows(old).count(),5);
       await old.evaluate(async()=>(await navigator.serviceWorker.getRegistration()).update());
-      await cache(old,'wbc-v11');await old.reload({waitUntil:'domcontentloaded',timeout:15000});
+      await cache(old,'wbc-v12');await old.reload({waitUntil:'domcontentloaded',timeout:15000});
       await transition.setOffline(true);await old.reload({waitUntil:'domcontentloaded',timeout:15000});await soften(old);await waitForStaff(old);assert.deepEqual(errs,[]);
-      console.log('Installed v10 -> online v11 -> offline v11 transition passed');
+      console.log('Installed v10 -> online v12 -> offline v12 transition passed');
       await transition.close();
     }
   }finally{await browser.close();}

@@ -2,7 +2,9 @@
 
 In the browser game at the root route, the **Neighbourhood NPCs** panel now
 shows the original three residents and five workers. Open it on touch if it is
-collapsed. The treatment works is east of the demo house. Workers walk to
+collapsed; the compact panel scrolls. The treatment works is east of the demo
+house. The roster names the worksite rather than a blocked work area before its
+terrain loads. Workers walk to
 stations, animate their tools, report the result in the panel, and take breaks.
 
 | Worksite | Worker | Tool and job |

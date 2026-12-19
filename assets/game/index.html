@@ -46,13 +46,22 @@ body.touch #npc-panel summary{min-height:32px;display:list-item;align-content:ce
 #npc-panel li{display:grid;grid-template-columns:37px 1fr auto;gap:5px;align-items:baseline;margin:2px 0}
 #npc-panel li b{font-size:inherit}.npc-fatigue{font-size:10px;color:#bcd}
 body.npc-crew-enabled:not(.touch) #p{z-index:1;box-sizing:border-box;width:min(324px,42vw)}
-body.touch.npc-crew-enabled #p{max-height:calc(100vh - 112px - env(safe-area-inset-bottom,0px))}
+body.touch.npc-crew-enabled #p{width:min(230px,50vw);max-height:46vh;max-height:46dvh;overscroll-behavior:contain}
 .npc-crew-bar{display:flex;justify-content:space-between;align-items:center;margin-top:7px;padding-top:6px;border-top:1px solid #ffffff29}
 .npc-crew-bar button{min-height:28px;background:#3a3b40;color:inherit;border:0;border-radius:5px;padding:3px 9px;font:inherit;cursor:pointer}
 body.touch .npc-crew-bar button{min-height:36px}
 #npc-panel h4{font-size:11px;color:#bcd;margin:7px 0 1px}
 #npc-panel li.npc-worker{grid-template-columns:37px 1fr;margin:3px 0 5px;row-gap:0}
 .npc-worker small{grid-column:2;color:#bcd;font-size:10px}
+#scada .mb{box-sizing:border-box;width:min(720px,calc(100% - 24px))}
+#scada .scada-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#scada .scada-head button{flex:none;margin:0 0 4px}
+#scada .m{margin:3px 0}#scada .m span{width:195px}#scada .mb small{margin-bottom:3px}
+#scada input[type=range]{min-width:0}
+@media(max-width:500px){#scada .m span{width:43%}#scada .m b{width:55px}}
+#plant-entry[hidden]{display:none}
+#plant-auto{background:#292e36;border:1px solid #97b8d140;border-radius:8px;padding:8px 10px;margin:8px 0 12px}
+#plant-auto h4{margin-top:0}#plant-auto small:last-child{margin-bottom:0}#plant-mode[aria-pressed=true]{background:#246c58}
 #attr{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));background:#0008;color:#fff;padding:6px 10px;border-radius:8px;font-size:11px;max-width:340px;display:none;text-align:right;z-index:3}
 </style></head><body>
 <div id="p"><b id="pt"></b><div id="pd"></div>
@@ -60,6 +69,7 @@ body.touch .npc-crew-bar button{min-height:36px}
 <div class="m">Down the drain<i><u id="b2"></u></i></div>
 <div class="m">River health<i><u id="b3"></u></i></div><div id="st"></div>
 <div class="bt"><button id="bs">Standard (N)</button><button id="bl">Leaky (N)</button></div><div class="bt" style="margin-top:6px"><button id="bg">Guide (H)</button><button id="bk">Storm (T)</button><button id="bL">Storm Lab (L)</button></div><div class="bt" style="margin-top:6px"><button id="bp">Real place (P)</button></div>
+<div id="plant-entry" class="bt" style="margin-top:6px" hidden><button id="plant-open" type="button">Treatment works</button></div>
 <details id="npc-panel" hidden><summary>Neighbourhood NPCs</summary><p class="npc-sensors"></p><ul></ul></details></div>
 <div id="lb"></div><button id="find-buildings" style="display:none;position:fixed;left:12px;top:12px;z-index:6;padding:10px 14px;border:0;border-radius:7px;background:#3a6fb0;color:#fff;font:inherit;cursor:pointer">Find buildings</button>
 <div id="hb"></div><div id="msg"></div><div id="cx"></div>
@@ -69,7 +79,8 @@ body.touch .npc-crew-bar button{min-height:36px}
 <div id='scada' class='md'></div><div id='lab' class='md'></div><div id='guide' class='md'><div class='mb'><h3>How to play</h3><p><b>Move:</b> WASD, Space jump, Shift run, mouse look. <b>G</b> god mode (noclip, wheel = speed), <b>F</b> fly, <b>X</b> x-ray to see the pipes underground, 1-5 pick block, left-click break, right-click place.</p><p><b>Weather:</b> <b>R</b> rain, <b>T</b> storm (3x rain), <b>N</b> standard or leaky butt, <b>E</b> empty the butt onto the garden.</p><p><b>Rainwater system:</b> roof → gutters → first-flush diverter and downpipe → water-butt. Leaves slowly clog the gutters (shown in the panel): right-click a gutter to clear it, otherwise less water reaches the butt. When the butt is full the overflow goes down the sewer to the treatment works. The green roof and solar panels are on top; use the stairs on the east side or god mode.</p><p><b>Inside the house (right-click):</b> front door, toilets, shower and washing machine (rainwater, falling back to mains if the butt is low), basin and kitchen tap (mains from the water tower).</p><p><b>Treatment works (right-click):</b> each tank to learn its stage; the screen rake, sludge pump, aeration blower, chlorine dosing unit and effluent sampler; the console in the office opens the control room. The river can be sampled too.</p><p><b>Storm Lab (L):</b> design a storm (rainfall depth and duration), choose the catchment (roof) area, a green roof, the butt volume, the slow-drain hose (fitted or removed, outlet height and drain rate) or remove the butt altogether, and set the sewer capacity. Charts show the rainfall hyetograph, the outflow hydrograph and the water held in the butt, compared with no attenuation. Press Run to watch the storm in the world: clouds darken, the rain gauge fills, and if the sewer is overwhelmed the manhole on the lawn surcharges, pops its lid and floods.</p><p><b>Neighbours (demo world):</b> Each resident has a separate neural network. Its inputs are rain intensity, the water-butt level and how tired it is. Expand Neighbourhood NPCs in the panel to watch their decisions. Try rain (R), then a storm (T). They do not change your water supply or blocks.</p><p><b>Goal:</b> use rainwater, keep the works inside its discharge permit through a storm (T), avoid storm-overflow spills and keep the river health bar and fish alive.</p><button id='x2'>Close (Esc / H)</button></div></div><div id="ov"><div>Click to play<small>R rain · T storm · X x-ray · G god mode · H full guide</small></div></div>
 <script src="./vendor/three.min.js"></script>
 <script src="./npc-models.js"></script>
-<script src="./npc.js?v=11"></script>
+<script src="./npc.js?v=12"></script>
+<script src="./plant-control.js?v=12"></script>
 <script>
 const T=THREE,$=id=>document.getElementById(id);
 let seed=7;const R=()=>(seed=seed*16807%2147483647)/2147483647;
@@ -376,11 +387,16 @@ const INT={5:()=>{if(DR.open)return;DR.open=true;del(4,1,0);del(4,2,0);rebuild(4
 14:(x,y,z)=>{use(3,false,z==1?'Kitchen tap':'Basin tap');snd(1,2500,2000,.2)},
 15:()=>{use(40,true,'Shower');S.sh=6;snd(6,3000,2500,.12)},
 18:()=>{use(50,true,'Washing machine');snd(3,500,300,.3)}};
+// Flutter and Devvit retain manual operation; this controller is for the browser demo.
+const plantControl=!RWQ&&!ROUTE_V2&&typeof TwinBridge==='undefined'&&typeof WbcPlant!=='undefined'?WbcPlant.create():null;
+function takePlantManual(){if(plantControl?.isAuto())plantControl.setAuto(false)}
 const PL={scr:.1,slu:.15,aer:2,chl:2,DO:.5,cl:.4,hl:1,tl:.6,inq:0,last:0,cso:0,sl:0,kwh:0,proc:0,gate:false,spilling:0};
 const qual=()=>{const bod=.1+.45*PL.slu+.7*Math.max(0,.45-PL.DO)+.15*PL.scr,path=Math.max(0,.6-PL.cl*1.5),tox=Math.max(0,PL.cl-.5)*2;return{bod,path,tox,ok:bod<.3&&PL.cl>=.2&&PL.cl<=.5}};PL.q=qual();
-function plant(dt){const q=PL.q=qual(),tot=S.drain+S.ww,lim=PL.gate?1000:400;PL.inq+=tot-PL.last;PL.last=tot;
+function plant(dt){if(dt<=0)return;const q=PL.q=qual(),tot=S.drain+S.ww,incoming=tot-PL.last;PL.inq+=incoming;PL.last=tot;
+if(plantControl)plantControl.step(dt,PL,incoming,S.rain?RAIN.i:0);
+const lim=PL.gate?1000:400;
 const cap=14*(1-PL.scr*.85),pr=Math.min(PL.inq,cap*dt);PL.inq-=pr;PL.proc=pr/dt;
-if(PL.inq>lim){const sp=PL.inq-lim;PL.inq=lim;PL.cso+=sp;PL.hl=Math.max(0,PL.hl-sp*.0008);if(!PL.spilling){PL.spilling=1;toast('\u26a0 Storm overflow! The inlet is full, so raw sewage is spilling into the river. Rake the screen and open the storm tank gate.')}}else if(PL.inq<lim*.7)PL.spilling=0;
+if(PL.inq>lim){const sp=PL.inq-lim;PL.inq=lim;PL.cso+=sp;PL.hl=Math.max(0,PL.hl-sp*.0008);if(!PL.spilling){PL.spilling=1;toast(plantControl?.isAuto()?'Storm overflow! Storage is full. Reduce the runoff and check the inlet screen.':'\u26a0 Storm overflow! The inlet is full, so raw sewage is spilling into the river. Rake the screen and open the storm tank gate.')}}else if(PL.inq<lim*.7)PL.spilling=0;
 PL.scr=Math.min(1,PL.scr+pr*.00025);PL.slu=Math.min(1,PL.slu+pr*.0005);
 PL.DO=Math.max(0,Math.min(1,PL.DO+((PL.aer*.3-PL.DO)*.35-PL.proc*.006)*dt));PL.cl+=(PL.chl*.2-PL.cl)*.4*dt;
 PL.kwh+=PL.aer*.05*dt;PL.tl=Math.min(1,PL.tl+pr*.4/2000);
@@ -388,7 +404,7 @@ PL.hl=Math.max(0,Math.min(1,PL.hl-pr*(Math.max(0,q.bod-.25)*.004+q.path*.003+q.t
 const tk=['OFF','LOW','MEDIUM','HIGH'];
 const act={scr(){PL.scr=0;toast('Inlet screen raked clean \u2014 rags and grit removed. Full flow capacity restored.')},
 slu(){PL.sl+=PL.slu*100;PL.slu=Math.max(0,PL.slu-.55);toast('Sludge pumped from tank 1 to the digester. Less carry-over means better effluent.')},
-gate(){PL.gate=!PL.gate;toast(PL.gate?'Storm tank gate OPEN: +600 L of buffer before spills.':'Storm tank gate closed.')},
+gate(){takePlantManual();PL.gate=!PL.gate;toast(PL.gate?'Storm tank gate OPEN: +600 L of buffer before spills.':'Storm tank gate closed.')},
 storm(){S.storm=S.storm?0:1;if(S.storm)S.rain=true;toast(S.storm?'STORM: rainfall x3. Watch the inlet queue and the screen!':'Storm over.')}};
 Object.assign(INT,{19:(x)=>toast(x>=40?`Tank 3 \u2013 Disinfection. Chlorine kills germs (residual ${PL.cl.toFixed(2)}, aim 0.2\u20130.5). The water then goes to the river and the tower.`:`Water tower \u2013 ${(PL.tl*100)|0}% full. It feeds the mains for your basin and kitchen tap.`),
 20:()=>toast(`Tank 1 \u2013 Primary settling. Heavy solids sink as sludge (${(PL.slu*100)|0}% full). Use the sludge pump before it carries over.`),
@@ -396,13 +412,22 @@ Object.assign(INT,{19:(x)=>toast(x>=40?`Tank 3 \u2013 Disinfection. Chlorine kil
 22:()=>toast(`River sample \u2013 health ${(PL.hl*100)|0}% \u00b7 ${PL.hl>.6?'fish thriving':PL.hl>.3?'fish struggling':'fish dying'} \u00b7 spills so far ${PL.cso.toFixed(0)} L`),
 23:()=>openUI('scada'),24:()=>{S.gc=0;toast('Gutter cleared of leaves \u2014 full roof flow restored.')},
 28:act.scr,29:act.slu,
-30:()=>{PL.aer=(PL.aer+1)%4;toast(`Aeration blower: ${tk[PL.aer]}. Dissolved oxygen ${(PL.DO*100)|0}%. More air = cleaner water but more energy.`)},
-31:()=>{PL.chl=(PL.chl+1)%4;toast(`Chlorine dosing: ${tk[PL.chl]}. Aim for a residual of 0.2\u20130.5 (now ${PL.cl.toFixed(2)}).`)},
+30:()=>{takePlantManual();PL.aer=(PL.aer+1)%4;toast(`Aeration blower: ${tk[PL.aer]}. Dissolved oxygen ${(PL.DO*100)|0}%. More air = cleaner water but more energy.`)},
+31:()=>{takePlantManual();PL.chl=(PL.chl+1)%4;toast(`Chlorine dosing: ${tk[PL.chl]}. Aim for a residual of 0.2\u20130.5 (now ${PL.cl.toFixed(2)}).`)},
 32:()=>{const q=PL.q;toast(`Effluent sample \u2014 BOD ${q.bod.toFixed(2)} (limit 0.30) \u00b7 chlorine ${PL.cl.toFixed(2)} (0.2\u20130.5) \u00b7 oxygen ${(PL.DO*100)|0}% \u00b7 ${q.ok?'PASS \u2714':'FAIL \u2718'}`)}});
 const G=[['scr','Inlet screen blockage','Rags and grit build up on the bar screen. Above 60% the plant slows and water backs up. Rake it clean.'],['slu','Sludge blanket (tank 1)','Solids settle in tank 1. If too deep they carry over and raise pollution. Desludge to the digester.'],['DO','Dissolved oxygen (tank 2)','Bacteria need oxygen to digest pollution. Raise the blower, but it costs energy.'],['cl','Chlorine residual (tank 3)','Kills germs. Aim for 0.2\u20130.5; too much harms river fish.'],['bod','Effluent pollution (BOD)','Pollution left in the water. Must stay below 0.30 to meet the permit.'],['hl','River health','Fish and plants. Spills and poor effluent damage it; clean discharge lets it recover.'],['tl','Water tower level','Treated water for the town mains. If it runs dry, the indoor basin and kitchen tap stop.'],['inq','Inlet queue','Water waiting to be treated. When full, the storm overflow spills raw sewage into the river.']];
-$('scada').innerHTML=`<div class='mb'><h3>Water Treatment Works \u2014 Control Room</h3><div id='cmp'></div>`+G.map(([k,l,h])=>`<div class='m'><span>${l}</span><i><u id='g_${k}'></u></i><b id='v_${k}'></b></div><small>${h}</small>`).join('')+`<h4>Controls</h4><div class='m'><span>Aeration blower</span><input id='ra' type='range' min='0' max='3' step='1'><b id='va'></b></div><small>Pushes air into tank 2. More air means better treatment but more energy.</small><div class='m'><span>Chlorine dosing</span><input id='rc' type='range' min='0' max='3' step='1'><b id='vc'></b></div><small>Disinfects in tank 3. Too little leaves germs, too much hurts the river.</small><div><button id='a1'>Rake inlet screen</button><button id='a2'>Desludge tank 1</button><button id='a3'>Storm tank gate</button><button id='a4'>Storm on/off</button></div><p id='ee'></p><small>Tip: during a storm turn the blower up, rake the screen often and open the storm tank gate to avoid spills.</small><button id='x1'>Close (Esc)</button></div>`;
-$('ra').oninput=e=>PL.aer=+e.target.value;$('rc').oninput=e=>PL.chl=+e.target.value;$('a1').onclick=act.scr;$('a2').onclick=act.slu;$('a3').onclick=act.gate;$('a4').onclick=act.storm;
-function openUI(id){uiOpen=1;try{document.exitPointerLock()}catch(e){}ov.style.display='none';$(id).style.display='flex';if(id=='scada')scUp();if(id=='lab')labUp()}
+$('scada').innerHTML=`<div class='mb'><div class='scada-head'><h3>Water Treatment Works \u2014 Control Room</h3><button id='x1' type='button'>Close (Esc)</button></div><div id='cmp'></div>`+(plantControl?`<section id='plant-auto' aria-label='Neural plant control'><h4>Neural plant control</h4><button type='button' id='plant-mode' aria-pressed='false'>Auto control</button> <b id='plant-mode-text' role='status'></b><small>Controls the blower, chlorine dose and storm gate. Moving any of those controls takes over. The crew still rakes, pumps and samples.</small><p id='plant-flow'></p><small id='plant-decisions'></small><small id='plant-advice'></small></section>`:'')+G.map(([k,l,h])=>`<div class='m'><span>${l}</span><i><u id='g_${k}'></u></i><b id='v_${k}'></b></div><small>${h}</small>`).join('')+`<h4>Controls</h4><div class='m'><span>Aeration blower</span><input id='ra' type='range' min='0' max='3' step='1'><b id='va'></b></div><small>Pushes air into tank 2. More air means better treatment but more energy.</small><div class='m'><span>Chlorine dosing</span><input id='rc' type='range' min='0' max='3' step='1'><b id='vc'></b></div><small>Disinfects in tank 3. Too little leaves germs, too much hurts the river.</small><div><button id='a1'>Rake inlet screen</button><button id='a2'>Desludge tank 1</button><button id='a3'>Storm tank gate</button><button id='a4'>Storm on/off</button></div><p id='ee'></p><small>Tip: during a storm turn the blower up, rake the screen often and open the storm tank gate to avoid spills.</small></div>`;
+$('ra').oninput=e=>{takePlantManual();PL.aer=+e.target.value;scUp()};$('rc').oninput=e=>{takePlantManual();PL.chl=+e.target.value;scUp()};$('a1').onclick=act.scr;$('a2').onclick=act.slu;$('a3').onclick=()=>{act.gate();scUp()};$('a4').onclick=act.storm;
+if(plantControl){$('plant-entry').hidden=false;$('plant-open').onclick=()=>openUI('scada');$('plant-mode').onclick=()=>{plantControl.setAuto(!plantControl.isAuto());scUp()}}
+function plantStatus(){
+const {auto,rate,reading,advice,decisions}=plantControl.status();
+const data={'plant-mode-text':auto?'AUTO':'MANUAL','plant-flow':`Inlet ${rate.toFixed(1)} L/s (smoothed) · Treating ${PL.proc.toFixed(1)} L/s`,
+'plant-decisions':auto?(reading||decisions.slice(0,2).join(' · ')||'Monitoring. Current settings are holding.'):'Player controls active.',
+'plant-advice':auto&&advice.length?'Maintenance: '+advice.join(' · '):''};
+$('plant-mode').setAttribute('aria-pressed',String(auto));
+for(const [id,text] of Object.entries(data))if($(id).textContent!==text)$(id).textContent=text;
+}
+function openUI(id){uiOpen=1;try{document.exitPointerLock()}catch(e){}ov.style.display='none';$(id).style.display='flex';if(id=='scada'){$('scada').querySelector('.mb').scrollTop=0;scUp()}if(id=='lab')labUp()}
 function closeUI(){uiOpen=0;$('scada').style.display=$('guide').style.display=$('lab').style.display=$('place').style.display='none';ov.style.display=''}
 $('x1').onclick=$('x2').onclick=$('x3').onclick=closeUI;$('bg').onclick=()=>openUI('guide');$('bk').onclick=()=>{RW?toast('Storms stay in the demo world for now'):act.storm()};$('bL').onclick=()=>{RW?toast('Storm Lab stays in the demo world for now'):openUI('lab')};
 $('bp').onclick=()=>{if(RW)$('pdemo').style.display='';openUI('place')};$('pgo').onclick=()=>{const v=$('pc').value.trim();if(v)location.search='?place='+encodeURIComponent(v)+(TWIN_V2&&!ROUTE_V2?'&twin=2':'')};$('pdemo').onclick=()=>{location.search=''};
@@ -468,7 +493,7 @@ gf2.scale.y=Math.max(.01,Math.min(1.8,RAIN.cum/100*1.8));gf2.position.y=.62+gf2.
 cg.position.set(P.x,0,P.z);const dk=Math.min(1,I/50);cm.color.setRGB(1-.6*dk,1-.58*dk,1-.5*dk);cg.children.forEach(c=>{c.position.x+=dt*1.2;if(c.position.x>60)c.position.x-=120});
 const lb=$('lb');lb.style.display=(I>0||LAB.on||SW.sc>1)?'block':'none';lb.textContent=`${LAB.on?'STORM '+(LAB.ph*LAB.r.Tt/3600).toFixed(1)+' h \u00b7 ':''}Rain ${I.toFixed(0)} mm/h \u00b7 total ${RAIN.cum.toFixed(1)} mm${SW.qf>.02?' \u00b7 \u26a0 SEWER FLOODING':SW.sc>1?' \u00b7 sewer surcharging':''}`;
 if(uiOpen&&LAB.on&&$('lab').style.display=='flex'&&++uc%6==0)labDraw()}
-function scUp(){const q=PL.q,lim=PL.gate?1000:400,v={scr:PL.scr,slu:PL.slu,DO:PL.DO,cl:PL.cl,bod:q.bod,hl:PL.hl,tl:PL.tl,inq:PL.inq/lim},bad={scr:v.scr>.6,slu:v.slu>.6,DO:v.DO<.3,cl:PL.cl<.2||PL.cl>.5,bod:q.bod>.3,hl:v.hl<.4,tl:v.tl<.15,inq:v.inq>.8};
+function scUp(){if(plantControl)plantStatus();const q=PL.q,lim=PL.gate?1000:400,v={scr:PL.scr,slu:PL.slu,DO:PL.DO,cl:PL.cl,bod:q.bod,hl:PL.hl,tl:PL.tl,inq:PL.inq/lim},bad={scr:v.scr>.6,slu:v.slu>.6,DO:v.DO<.3,cl:PL.cl<.2||PL.cl>.5,bod:q.bod>.3,hl:v.hl<.4,tl:v.tl<.15,inq:v.inq>.8};
 G.forEach(([k])=>{const u=$('g_'+k);u.style.width=Math.min(100,v[k]*100)+'%';u.className=bad[k]?'bad':'';$('v_'+k).textContent=k=='inq'?PL.inq.toFixed(0)+' L':(k=='cl'||k=='bod')?v[k].toFixed(2):((v[k]*100)|0)+'%'});
 $('cmp').innerHTML=q.ok?'<b style=color:#6f6>\u2714 Effluent meets the discharge permit</b>':'<b style=color:#f66>\u2718 Permit breach \u2014 fix the red items</b>';
 $('ra').value=PL.aer;$('rc').value=PL.chl;$('va').textContent=tk[PL.aer];$('vc').textContent=tk[PL.chl];

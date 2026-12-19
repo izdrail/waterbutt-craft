@@ -1,4 +1,4 @@
-// Local v9 -> /v2 -> v11 -> rollback cache rehearsal; no production requests.
+// Local v9 -> /v2 -> v12 -> rollback cache rehearsal; no production requests.
 // The fixture maps /v2 to the exact same index bytes as /. Verify nginx alias
 // separately against the built image, since this test abstracts the proxy.
 const assert=require('node:assert/strict');
@@ -16,7 +16,7 @@ const server=createServer(async (req,res)=>{
   const selected=phase==='preview'&&(u.pathname!=='/sw.js'||!holdV9)?root:baseline;
   const v2=['/v2','/v2/'].includes(u.pathname);
   if(v2&&phase==='rollback')return res.writeHead(404,{'content-type':'text/html'}).end('<h1>No v2 route</h1>');
-  const asset=/^\/v2(\/(?:vendor\/three\.min\.js|npc(?:-models)?\.js|icon-192\.png))$/.exec(u.pathname);
+  const asset=/^\/v2(\/(?:vendor\/three\.min\.js|npc(?:-models)?\.js|plant-control\.js|icon-192\.png))$/.exec(u.pathname);
   const previewAsset=/^\/v2(\/digital-twin\/(?:geometry\.js|preview\.js|plan-fallback\.js|worker\.js|shaders\.js|preview\.css))$/.exec(u.pathname);
   const name=u.pathname==='/'||v2?'/index.html':asset?.[1]||(phase==='preview'&&previewAsset?.[1])||u.pathname;
   const f=resolve(selected,'.'+name);
@@ -65,15 +65,15 @@ async function main(){
     console.log('v9 controlled online /v2 then offline root: PASS');
     await ctx.setOffline(false);holdV9=false;
     await p.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration();await reg.update();}).catch(()=>{});
-    await cacheReady(p,'wbc-v11');await p.goto(origin+'/?twin=2');await checkRoot(p);
+    await cacheReady(p,'wbc-v12');await p.goto(origin+'/?twin=2');await checkRoot(p);
     assert.equal(await p.getByRole('button',{name:'Digital twin v2'}).count(),0);
     phase='rollback';
     const missing=await p.goto(origin+'/v2');assert.equal(missing.status(),404);
-    await waitCached(p,'wbc-v11','const ROUTE_V2=');
+    await waitCached(p,'wbc-v12','const ROUTE_V2=');
     await ctx.setOffline(true);const offlineRollback=await p.goto(origin+'/');assert.equal(offlineRollback.status(),200);await checkRoot(p);
     await ctx.setOffline(false);await p.goto(origin+'/');await p.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration();await reg.update();}).catch(()=>{});
     await cacheReady(p,'wbc-v9');await p.goto(origin+'/');await checkRoot(p);assert.deepEqual(errors,[]);
-    console.log('v11 catches no /v2 rollback 404 in root cache; online rollback returns to v9 and root NPCs: PASS');
+    console.log('v12 catches no /v2 rollback 404 in root cache; online rollback returns to v9 and root NPCs: PASS');
     // A plain rollback gets unsafe again after v9 starts controlling. Pin the
     // route-safe shape instead, returning the previous NPC shell bytes at
     // both spellings and avoiding redirected/404 responses under old v9.

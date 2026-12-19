@@ -24,6 +24,7 @@ async function bundle() {
   page = replaceOne(page, script[0], '<script type="module" src="game.js"></script>');
   page = replaceOne(page, '<script type="module" src="game.js"></script>', '<script type="module" src="mp-net.js"></script><script type="module" src="game.js"></script>');
   page = replaceOne(page, '<link rel="manifest" href="./manifest.webmanifest">', '');
+  page = replaceOne(page, '<script src="./plant-control.js?v=12"></script>', '');
   page = replaceOne(page, '<div class="bt" style="margin-top:6px"><button id="bp">Real place (P)</button></div>', '<div class="bt reddit-tools"><button id="reddit-rain">Rain</button><button id="reddit-water">Water garden</button></div>');
   page = replaceOne(page, '</body>', '<div id="mp-bar"><span id="mp-status">Solo</span><button id="reddit-pc-open" type="button">Postcode</button><input id="reddit-pc" placeholder="UK postcode" maxlength="9" autocomplete="off"><button id="reddit-pc-go">Look up</button><button id="reddit-pc-x" type="button">Close</button></div></body>');
   const place = page.match(/<div id='place'[^\n]*/);
@@ -46,6 +47,7 @@ async function bundle() {
 
   let js = script[1];
   const apply = (from, to) => { js = replaceOne(js, from, to); };
+  apply("const plantControl=!RWQ&&!ROUTE_V2&&typeof TwinBridge==='undefined'&&typeof WbcPlant!=='undefined'?WbcPlant.create():null;", 'const plantControl=null;');
   apply("const useWorkCrews = typeof TwinBridge === 'undefined' && !ROUTE_V2;", 'const useWorkCrews = false;');
   const realPlace = js.match(/\/\/ ---- real-place mode[\s\S]*?(?=const K=)/);
   const realPlaceBoot = js.match(/\nframe\(\);[\s\S]*$/);

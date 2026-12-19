@@ -51,3 +51,13 @@ updates are advanced directly after movement is verified to avoid a long wait
 on software WebGL. The screenshot camera positions are chosen in the test.
 For a slower machine, run `WBC_BROWSER_CASE=gameplay`, `devices`, or `upgrade`
 separately. The upgrade case requires `WBC_V10_ASSETS`.
+
+## Neural treatment works and crew discoverability
+
+Run the local Chromium plant and devices cases separately on a slow software
+GPU. See [the plant control notes](../../docs/plant-control.md) for commands and
+the optional v11 cache fixture. The plant case uses the exact game simulation
+loop functions to advance wet and recovery phases faster than real time. It
+checks the real blower, dose and gate settings, manual override, offline play
+and both `/v2` entry routes. The devices case checks the mobile roster and the
+simulated legacy WebView bridge; it does not build or test a native APK.

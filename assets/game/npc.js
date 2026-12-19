@@ -112,13 +112,14 @@ const WbcNpc = (() => {
     return sites.flatMap(site=>site.jobs.map(job=>({
       site,job, name:job.name,color:job.color, x:0,z:0,speed:1.55+index*.11,
       brain:createWorkerBrain(index++),fatigue:.07+random()*.16, think:0, since:11+random()*5,
-      work:0, completed:0, outcome:'', motion:0, path:[], ready:false, visible:false, moving:false,
+      work:0, completed:0, outcome:'', motion:0, path:[], areaLoaded:false, ready:false, visible:false, moving:false,
     })));
   }
   function placeCrew(crew, walkable, loaded, random=Math.random){
     const used=new Set(crew.filter(n=>n.ready).map(n=>pointKey([Math.round(n.x),Math.round(n.z)])));
     for(const n of crew){
-      if(n.ready||!loaded(n.site.bounds))continue;
+      n.areaLoaded=loaded(n.site.bounds);
+      if(n.ready||!n.areaLoaded)continue;
       const [sx,sz]=n.job.station;
       // If the station square was edited, a work approach may open again later.
       const connected=routesFrom(n.job.station,n.site.bounds,walkable);
@@ -138,6 +139,7 @@ const WbcNpc = (() => {
     const dt=Math.min(.05,clamp(delta)), j=n.job;
     n.moving=false;
     n.visible=n.ready&&walkable(n.x,n.z);
+    if(!n.areaLoaded&&!n.visible)return n.site.id==='works'?'At the treatment works':'Near the house';
     if(!n.ready)return 'Waiting for a clear work area';
     if(!n.visible){n.path=[];n.goal=null;n.work=0;n.think=0;return 'Path blocked';}
     if(paused){n.work=0;return 'On hold';}
@@ -282,7 +284,7 @@ const WbcNpc = (() => {
       const refresh=hudClock<=0;
       if(refresh){hudClock=.24; readout.textContent=`Rain ${Math.max(0,Math.round(rainMm))} mm/h · Tank ${Math.round(clamp(tank)*100)}%`;}
       placementClock-=dt;
-      if(staff&&placementClock<=0&&crew.some(n=>!n.ready)){
+      if(staff&&placementClock<=0){
         placementClock=1;placeCrew(crew,walkable,staff.loaded);
       }
       const crewContext=staff?{...staff,walkable,paused:paused||staff.labActive()}:null;
