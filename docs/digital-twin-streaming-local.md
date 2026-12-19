@@ -69,3 +69,25 @@ After panning, 12 tiles remained active and 21 unique tiles had been requested
 in total. The rendered viewport used 32 draw calls and 26,082 triangles after
 panning. Chrome tracked 82 geometries initially and 85 after that pan. This
 single measurement is not a long-session memory claim or a hardware FPS test.
+
+## Longer-pan check and real-source limitation
+
+`WBC_LONG_PAN=1` runs 14 alternating gestures, returning to the same home
+camera afterward. On one software-WebGL run the gestures took 19.0 s (308
+sampled browser animation frames, 66.6 ms p50 and 116.7 ms p95). A bounded
+in-memory JSON tile cache eliminated repeated network fetches when revisiting
+recent viewports: 9 tile requests during that run versus 211 in the equivalent
+trace before caching. There was one manifest request, up to 12 resident tiles,
+and 30 cached vector payloads totalling 177,785 JSON bytes afterward (cap 36
+payloads or 3 MiB). Chrome's geometry count at the home camera was 87 before
+and 91 after; observed peak was 96. This is a short session, not a memory
+stability or hardware benchmark. Default Chrome's GPU report identifies
+SwiftShader and this environment has no hardware graphics device.
+
+One bounded live-data check for public E8 3PN (400 m) was attempted through the
+local Worldpack branch. Geocoding succeeded, but its Overpass mirrors returned
+an HTTP 502 or malformed server-error pages, and the existing browser
+fallback mirror timed out. No complete OpenStreetMap result was available, so
+the pipeline did not attempt EA LiDAR or produce a real vector snapshot. The
+synthetic integration and the live raster preview are not substitutes for
+this source validation. No new provider or production request route was added.

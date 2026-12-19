@@ -294,7 +294,7 @@ function createView(dialog,world,onFallback){
         stats=message.result.stats;installBatches(message.result);
         if(!manifest){status.textContent=world.fromPack?`${stats.features} mapped regions · 1 m voxel outlines · EA terrain (where covered)${usingVectors?' · local vector service unavailable':''}`:`${stats.features} OSM outlines · flat terrain (LiDAR unavailable)`;return;}
         tiles=streamTiles({world,manifest,build:vectorGeom.build,install:(_,r)=>installBatches(r),changed:s=>{
-          canvas.dataset.tilesLoaded=s.loaded;canvas.dataset.tilesPending=s.loading;
+          canvas.dataset.tilesLoaded=s.loaded;canvas.dataset.tilesPending=s.loading;canvas.dataset.cachedVectorTiles=s.cached;canvas.dataset.cachedVectorBytes=s.cachedBytes;
           status.textContent=`${features.length} source footprints · ${s.loaded}/${s.wanted} selected tiles${s.failed?' · tile load failed, reopen to retry':''} · local vectors`;
           schedule();
         }});

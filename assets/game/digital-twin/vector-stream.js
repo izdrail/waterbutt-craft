@@ -19,10 +19,13 @@ async function getJSON(fetcher,url,signal){
   const res=await fetcher(url,{signal,cache:'no-store',credentials:'omit'});
   if(!res.ok)throw new Error(res.status===409?'Vector snapshot expired':'Vector data unavailable');
   const size=Number(res.headers?.get('content-length')||0);if(size>3*1024*1024)throw new Error('Unexpected vector payload size');
-  return res.json();
+  const json=await res.json();
+  const bytes=size>0?size:new TextEncoder().encode(JSON.stringify(json)).length;
+  if(bytes>3*1024*1024)throw new Error('Unexpected vector payload size');
+  return {json,bytes};
 }
 export async function getManifest(world,fetcher=fetch,signal){
-  const m=await getJSON(fetcher,requestURL(world),signal),o=world.twin.origin;
+  const {json:m}=await getJSON(fetcher,requestURL(world),signal),o=world.twin.origin;
   if(m?.contract!=='wbc-vectors/1.0'||!REVISION.test(m.revision)||m.crs!=='EPSG:27700'||m.size!==world.size||
      m.origin?.easting!==o.easting||m.origin?.northing!==o.northing||normalize(m.postcode)!==normalize(world.addr)||
      m.tile_size!==128||m.axes?.[0]!=='metres east'||m.axes?.[1]!=='metres south'||!Array.isArray(m.tiles)||m.tiles.length>49)
@@ -30,10 +33,10 @@ export async function getManifest(world,fetcher=fetch,signal){
   return m;
 }
 async function getTile(world,tile,fetcher,signal){
-  const f=await getJSON(fetcher,requestURL(world,{tx:tile.tx,tz:tile.tz,revision:tile.revision}),AbortSignal.any([signal,AbortSignal.timeout(15000)]));
+  const {json:f,bytes}=await getJSON(fetcher,requestURL(world,{tx:tile.tx,tz:tile.tz,revision:tile.revision}),AbortSignal.any([signal,AbortSignal.timeout(15000)]));
   if(f?.contract!=='wbc-vectors/1.0'||f.revision!==tile.revision||f.tile?.[0]!==tile.tx||f.tile?.[1]!==tile.tz||
      !Array.isArray(f.features)||f.features.length>12000)throw new Error('Unexpected vector tile');
-  return f;
+  return {data:f,bytes};
 }
 export function tileInput(world,tile){
   const buildings=[],lines=[];
@@ -53,9 +56,17 @@ export function tileInput(world,tile){
     terrain:false,buildings,lines,lod:true};
 }
 export function streamTiles({world,manifest,build,install,changed,fetcher=fetch,capacity=12,workers=3}){
-  const loaded=new Map(),jobs=new Map(),failures=new Map();
-  let demand=new Map(),disposed=false;
-  const state=()=>({loaded:loaded.size,loading:jobs.size,failed:[...failures.keys()].filter(key=>demand.has(key)).length,wanted:demand.size});
+  const loaded=new Map(),jobs=new Map(),failures=new Map(),recent=new Map();
+  const RAW_CACHE_BYTES=3*1024*1024,RAW_CACHE_TILES=36;
+  let demand=new Map(),disposed=false,rawBytes=0;
+  const touch=(key)=>{const hit=recent.get(key);if(hit){recent.delete(key);recent.set(key,hit);}return hit;};
+  function remember(key,body){
+    if(body.bytes>RAW_CACHE_BYTES)return;
+    if(recent.has(key)){rawBytes-=recent.get(key).bytes;recent.delete(key);}
+    while(recent.size>=RAW_CACHE_TILES||rawBytes+body.bytes>RAW_CACHE_BYTES){const oldest=recent.keys().next().value;rawBytes-=recent.get(oldest).bytes;recent.delete(oldest);}
+    recent.set(key,body);rawBytes+=body.bytes;
+  }
+  const state=()=>({loaded:loaded.size,loading:jobs.size,cached:recent.size,cachedBytes:rawBytes,failed:[...failures.keys()].filter(key=>demand.has(key)).length,wanted:demand.size});
   const publish=()=>changed(state());
   function fill(){
     if(disposed)return;
@@ -65,9 +76,10 @@ export function streamTiles({world,manifest,build,install,changed,fetcher=fetch,
       const ctrl=new AbortController();jobs.set(key,ctrl);
       const run=async()=>{
         try{
-          const json=await getTile(world,tile,fetcher,ctrl.signal);
+          let body=touch(key);
+          if(!body){body=await getTile(world,tile,fetcher,ctrl.signal);if(!disposed&&!ctrl.signal.aborted)remember(key,body);}
           if(ctrl.signal.aborted||!demand.has(key))return;
-          const geometry=await build(tileInput(world,json),ctrl.signal);
+          const geometry=await build(tileInput(world,body.data),ctrl.signal);
           if(!disposed&&!ctrl.signal.aborted&&demand.has(key))loaded.set(key,install(key,geometry));
         }catch(e){if(!disposed&&!ctrl.signal.aborted)failures.set(key,e);}
         finally{if(jobs.get(key)===ctrl)jobs.delete(key);if(!disposed){publish();defer(fill);}}
@@ -86,7 +98,7 @@ export function streamTiles({world,manifest,build,install,changed,fetcher=fetch,
   }
   function close(){
     disposed=true;for(const c of jobs.values())c.abort();jobs.clear();
-    for(const remove of loaded.values())remove();loaded.clear();demand.clear();failures.clear();
+    for(const remove of loaded.values())remove();loaded.clear();demand.clear();failures.clear();recent.clear();rawBytes=0;
   }
   return {update,close,state};
 }

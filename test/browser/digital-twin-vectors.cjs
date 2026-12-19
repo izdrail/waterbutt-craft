@@ -84,6 +84,32 @@ async function run(){
         assert.match(await inspector.textContent(),/Annual rainfall \/ harvestUnavailable/);
         if(process.env.WBC_SCREENSHOTS){mkdirSync(process.env.WBC_SCREENSHOTS,{recursive:true});await page.screenshot({path:join(process.env.WBC_SCREENSHOTS,'local-vector-viewport.png')});}
         console.log(JSON.stringify({originMatched:true,manifestTiles:manifest.tiles.length,initial,readyMs,firstTileBytes,uniqueTileRequests:pairs().size,afterPan:remaining}));
+        if(process.env.WBC_LONG_PAN==='1'){
+          await d.getByRole('button',{name:'Reset view'}).click();
+          await page.waitForFunction(()=>{const v=document.querySelector('.dt-dialog canvas')?.dataset;return Number(v?.tilesLoaded)>0&&Number(v?.tilesPending)===0;});
+          const startGPU=Number((await count()).gpuGeometries),beforeLong=tileCalls().length;
+          const bounds=await canvas.boundingBox(),samples=[];
+          await page.evaluate(()=>{window.__wbcPanSample={going:true,last:0,v:[]};const s=window.__wbcPanSample;const tick=t=>{if(!s.going)return;if(s.last)s.v.push(t-s.last);s.last=t;requestAnimationFrame(tick);};requestAnimationFrame(tick);});
+          const started=Date.now();
+          for(let j=0;j<14;j++){
+            const direction=j%2===0?1:-1;
+            const x=bounds.x+bounds.width*(direction>0?.77:.23),x2=bounds.x+bounds.width*(direction>0?.23:.77);
+            const y=bounds.y+bounds.height*.50,y2=bounds.y+bounds.height*(j%4<2?.42:.58);
+            await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x2,y2,{steps:18});await page.mouse.up();
+            await page.waitForTimeout(120);
+            const m=await count();samples.push({tile:Number(m.tilesLoaded),pending:Number(m.tilesPending),gpu:Number(m.gpuGeometries)});
+          }
+          await d.getByRole('button',{name:'Reset view'}).click();
+          await page.waitForFunction(()=>{const v=document.querySelector('.dt-dialog canvas')?.dataset;return Number(v?.tilesLoaded)>0&&Number(v?.tilesPending)===0;});
+          const settled=await count(),finalGPU=Number(settled.gpuGeometries),frames=await page.evaluate(()=>{const s=window.__wbcPanSample;s.going=false;return s.v;});
+          frames.sort((a,b)=>a-b);const quant=q=>frames[Math.floor((frames.length-1)*q)].toFixed(1);
+          const maxTiles=Math.max(...samples.map(s=>s.tile)),maxPending=Math.max(...samples.map(s=>s.pending)),peak=Math.max(...samples.map(s=>s.gpu));
+          assert.ok(maxTiles<=12);assert.ok(maxPending<=3);assert.ok(finalGPU<=startGPU+16);
+          const manifests=requests.filter(u=>!u.searchParams.has('tx')).length;assert.equal(manifests,1);
+          console.log(JSON.stringify({longPan:true,gestures:samples.length,durationMs:Date.now()-started,frames:frames.length,
+            rAFmsP50:quant(.5),rAFmsP95:quant(.95),maxTiles,maxPending,manifestRequests:manifests,tileRequests:tileCalls().length-beforeLong,
+            gpuGeometriesAtSameHome:{start:startGPU,end:finalGPU},peakGPU:peak,rawCacheTiles:Number(settled.cachedVectorTiles),rawCacheBytes:Number(settled.cachedVectorBytes)}));
+        }
         await d.getByRole('button',{name:'Back to game'}).click();await page.locator('.dt-dialog').waitFor({state:'detached'});
         assert.equal(await page.evaluate(()=>paused),false);
       }

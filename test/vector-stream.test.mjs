@@ -43,3 +43,15 @@ test('viewport requests are revision-pinned, bounded, cancelled and disposed',as
   calls[1].finish();await tick();assert.equal(attached.length,1);assert.deepEqual(calls.map(c=>[c.tx,c.tz]),[[0,0],[1,0],[1,1]]);
   stream.close();await tick();assert.equal(calls[2].signal.aborted,true);assert.deepEqual(removed,attached);assert.equal(stream.state().loaded,0);
 });
+
+test('a revisited tile uses the bounded snapshot cache, not another network request',async()=>{
+  let downloads=0,builds=0,removals=0;
+  const stream=streamTiles({world,manifest,fetcher:async url=>{
+    downloads++;const q=new URL(url,'http://localhost:3000').searchParams;
+    return ok({contract:manifest.contract,revision:rev,tile:[Number(q.get('tx')),Number(q.get('tz'))],features:[one]});
+  },build:async input=>{builds++;return input;},install:()=>()=>removals++,changed:()=>{}});
+  const shift=async bound=>{stream.update(bound,[bound[0],bound[1]]);await tick();};
+  await shift([0,0,125,125]);await shift([129,0,250,125]);await shift([0,0,125,125]);
+  assert.equal(downloads,2);assert.equal(builds,3);assert.equal(removals,2);assert.equal(stream.state().cached,2);
+  assert.ok(stream.state().cachedBytes<3*1024*1024);stream.close();assert.equal(stream.state().cached,0);
+});
