@@ -5,6 +5,6 @@ const triangulate=(outer,holes)=>ShapeUtils.triangulateShape(outer.map(p=>new Ve
 self.onmessage=({data})=>{
   try{
     const result=buildScene(data,triangulate,message=>self.postMessage({message}));
-    self.postMessage({result},result.batches.flatMap(b=>[b.position.buffer,b.shade.buffer,b.coverage.buffer,b.index.buffer]));
+    self.postMessage({result},result.batches.flatMap(b=>[b.position.buffer,b.shade.buffer,b.coverage.buffer,b.index.buffer,...(b.far?[b.far.buffer]:[])]));
   }catch(error){self.postMessage({error:error?.message||'Could not prepare scene'});}
 };

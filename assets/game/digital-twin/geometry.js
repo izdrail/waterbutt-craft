@@ -35,12 +35,12 @@ export function terrainSampler(w){
   };
 }
 class Batch {
-  constructor(kind){this.kind=kind;this.position=[];this.shade=[];this.coverage=[];this.indices=[];this.ranges=[];}
+  constructor(kind){this.kind=kind;this.position=[];this.shade=[];this.coverage=[];this.indices=[];this.ranges=[];this.far=[];this.farRanges=[];}
   point(x,y,z,s,c){const n=this.position.length/3;this.position.push(x,y,z);this.shade.push(s);this.coverage.push(c);return n;}
   quad(a,b,c,d){this.indices.push(a,b,c,a,c,d);}
   floor(a,b,c,d){this.indices.push(a,c,b,b,c,d);}
   addRange(first,feature){if(first<this.indices.length/3)this.ranges.push({first,last:this.indices.length/3,feature});}
-  pack(){const Index=this.position.length/3<=65536?Uint16Array:Uint32Array;return {kind:this.kind,position:new Float32Array(this.position),shade:new Uint8Array(this.shade),coverage:new Uint8Array(this.coverage),index:new Index(this.indices),ranges:this.ranges};}
+  pack(){const Index=this.position.length/3<=65536?Uint16Array:Uint32Array;return {kind:this.kind,position:new Float32Array(this.position),shade:new Uint8Array(this.shade),coverage:new Uint8Array(this.coverage),index:new Index(this.indices),ranges:this.ranges,far:this.far.length?new Index(this.far):null,farRanges:this.farRanges};}
 }
 const validPoint=p=>Array.isArray(p)&&finite(p[0])&&finite(p[1]);
 function ringOf(input){
@@ -102,35 +102,40 @@ function vectorBuildings(w,add,p,sample,triangulate){
     const anchors=polygons.flatMap(r=>r[0]);
     for(const pt of anchors){const h=sample(...pt);if(finite(h))base=base===null?h:Math.min(base,h);ax+=pt[0];az+=pt[1];count++;}
     const [height,source]=heightOf(f),top=(base??0)+height,cover=source.startsWith('estimated')?2:1;
-    const b=add('building',ax/count,az/count),first=b.indices.length/3;
+    const b=add('building',ax/count,az/count),first=b.indices.length/3,farFirst=b.far.length/3;
     for(const rings of polygons){
       const outer=rings[0],holes=rings.slice(1),flat=rings.flat();
       const faces=triangulate(outer,holes);
       if(!faces.length)continue;
       a+=area(outer)-holes.reduce((t,h)=>t+area(h),0);
       const ids=flat.map(([x,z])=>b.point(...pos(p,x,z,top),235,cover));
-      for(const [i,j,k] of faces)b.indices.push(ids[i],ids[j],ids[k]);
+      for(const [i,j,k] of faces){b.indices.push(ids[i],ids[j],ids[k]);if(w.lod)b.far.push(ids[i],ids[j],ids[k]);}
       for(const ring of rings)for(let i=0;i<ring.length;i++)wall(b,p,top,...ring[i],...ring[(i+1)%ring.length],sample,152,cover);
     }
     const [x,z]=p(ax/count,az/count);
-    b.addRange(first,{id:f.id??null,label:f.id?'OpenStreetMap building':'Mapped building',area:a,height,
-      elevation:finite(base)&&finite(w.base)?base+w.base:null,source,confidence:cover===2?'Estimated':'Reported; survey confidence unavailable',focus:[x,top,z]});
+    const feature={id:f.id??null,label:f.id?'OpenStreetMap building':'Mapped building',area:a,height,
+      elevation:finite(base)&&finite(w.base)?base+w.base:null,source,confidence:cover===2?'Estimated':'Reported; survey confidence unavailable',focus:[x,top,z]};
+    b.addRange(first,feature);if(w.lod&&farFirst<b.far.length/3)b.farRanges.push({first:farFirst,last:b.far.length/3,feature});
   }
 }
-function vectorLines(lines,add,p,sample){
+function vectorLines(lines,add,p,sample,lod){
   let segments=0;
   for(const {kind,width,points} of lines){
     for(let i=1;i<points.length;i++){
       const a=points[i-1],d=points[i];if(!validPoint(a)||!validPoint(d))continue;
       const dx=d[0]-a[0],dz=d[1]-a[1],dist=Math.hypot(dx,dz);if(dist<.01)continue;
       const nx=-dz/dist*width,nz=dx/dist*width,parts=Math.ceil(dist/3);
+      let old=null,corners=null;
+      const flush=()=>{if(lod&&corners)old.far.push(corners[0],corners[2],corners[1],corners[1],corners[2],corners[3]);};
       for(let j=0;j<parts;j++){
         const lo=j/parts,hi=(j+1)/parts,x0=a[0]+dx*lo,z0=a[1]+dz*lo,x1=a[0]+dx*hi,z1=a[1]+dz*hi;
         const b=add(kind,(x0+x1)/2,(z0+z1)/2);
         const v=(x,z)=>b.point(...pos(p,x,z,(sample(x,z)??0)+.24),222,1);
-        b.floor(v(x0+nx,z0+nz),v(x0-nx,z0-nz),v(x1+nx,z1+nz),v(x1-nx,z1-nz));
+        const cornersNow=[v(x0+nx,z0+nz),v(x0-nx,z0-nz),v(x1+nx,z1+nz),v(x1-nx,z1-nz)];
+        b.floor(...cornersNow);
+        if(lod){if(b!==old){flush();old=b;corners=cornersNow;}else{corners[2]=cornersNow[2];corners[3]=cornersNow[3];}}
       }
-      segments++;
+      flush();segments++;
     }
   }
   return segments;
@@ -153,7 +158,7 @@ export function buildScene(w,triangulate,progress=()=>{}){
   if(w.buildings)vectorBuildings(w,add,p,sample,triangulate);
   else if(w.btop?.length)rasterBuildings(w,add,p,sample);
   progress('Buildings batched');
-  const roadSegments=w.lines?vectorLines(w.lines,add,p,sample):null;
+  const roadSegments=w.lines?vectorLines(w.lines,add,p,sample,w.lod):null;
   const layer=(v)=>v===22?'water':v===25?'roads':(w.fromPack&&v===9)||(!w.fromPack&&v===2)?'paths':null;
   // Lay the source mask onto terrain in batches; preserve 1 m feature boundaries.
   if(w.surface)for(let z=0;z<N;z++)for(let x=0;x<N;x++){
@@ -170,12 +175,12 @@ export function buildScene(w,triangulate,progress=()=>{}){
   }
   const result=[...keys.values()].filter(b=>b.indices.length).map(b=>b.pack());
   return {batches:result,stats:{features:result.reduce((a,b)=>a+b.ranges.length,0),batches:result.length,roadSegments,
-    triangles:result.reduce((a,b)=>a+b.index.length/3,0),bytes:result.reduce((a,b)=>a+b.position.byteLength+b.index.byteLength+b.shade.byteLength+b.coverage.byteLength,0)}};
+    triangles:result.reduce((a,b)=>a+b.index.length/3,0),overviewTriangles:result.reduce((a,b)=>a+(b.far||b.index).length/3,0),bytes:result.reduce((a,b)=>a+b.position.byteLength+b.index.byteLength+b.shade.byteLength+b.coverage.byteLength+(b.far?.byteLength||0),0)}};
 }
 export function fromWorld(w){
   const metadata=w.twin||{};
   const vector=w.fromPack?null:(metadata.features||[]).filter(f=>f.tags?.building).map(f=>({
     id:f.id!=null?`way/${f.id}`:null,tags:f.tags,type:'Polygon',coordinates:[f.points]}));
   return {size:w.size,fromPack:!!w.fromPack,ground:w.ground,surface:w.surface,btop:w.btop,bmat:w.bmat,
-    base:metadata.base,voidmask:metadata.voidmask,buildings:vector,lines:w.fromPack?null:(metadata.features||[]).filter(f=>f.tags?.highway).map(f=>({kind:['footway','cycleway','path','steps','track','pedestrian'].includes(f.tags.highway)?'paths':'roads',width:f.width||2,points:f.points}))};
+    base:metadata.base,voidmask:metadata.voidmask,buildings:vector,lod:w.enableLOD===true,lines:w.fromPack?null:(metadata.features||[]).filter(f=>f.tags?.highway).map(f=>({kind:['footway','cycleway','path','steps','track','pedestrian'].includes(f.tags.highway)?'paths':'roads',width:f.width||2,points:f.points}))};
 }

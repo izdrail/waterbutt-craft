@@ -8,7 +8,7 @@ const require=createRequire(import.meta.url),{Vector2,ShapeUtils}=require('../as
 const tri=(outer,holes)=>ShapeUtils.triangulateShape(outer.map(p=>new Vector2(...p)),holes.map(r=>r.map(p=>new Vector2(...p))));
 console.log(JSON.stringify({node:process.version,platform:process.platform,arch:process.arch}));
 for(const n of [1000,10000,50000]){
-  const w=workload(n),vectorBytes=Buffer.from(JSON.stringify(w.twin.features)),start=performance.now();
+  const w={...workload(n),enableLOD:process.env.WBC_LOD==='1'},vectorBytes=Buffer.from(JSON.stringify(w.twin.features)),start=performance.now();
   const prep=fromWorld(w),geometryStart=performance.now(),r=buildScene(prep,tri),end=performance.now();
   console.log(JSON.stringify({buildings:n,...r.stats,adapterMs:Math.round(geometryStart-start),geometryMs:Math.round(end-geometryStart),syntheticVectors:vectorBytes.byteLength,syntheticVectorsGzip:gzipSync(vectorBytes).length,dtmRaw:w.ground.byteLength,dtmGzip:gzipSync(Buffer.from(w.ground.buffer)).length}));
 }

@@ -83,7 +83,7 @@ function createView(dialog,world,onFallback){
   let angle=-.73,tilt=.7,distance=world.size*1.17,projection=0,heightScale=1,raf=0,expired=false,worker=null,selection=null,outline=null,pulseAt=0;
   let tour=null,tourPause=0,stats=null,lastRenderMs=0,pointerMoved=false,cursor=-1,userMoved=false;
   const media=matchMedia('(prefers-reduced-motion: reduce)'),meshes=new Map(),buildingMeshes=[],materials=new Map();
-  const c=new T.Color(),features=[];
+  const c=new T.Color(),features=[],detailMeshes=[];
   const fit=()=>{
     if(expired)return;
     renderer.setSize(stage.clientWidth||1,stage.clientHeight||1,false);
@@ -115,7 +115,12 @@ function createView(dialog,world,onFallback){
       if(t===1)stopTour();
     }
     if(pulseAt){uniforms.pulse.value=(now-pulseAt)*.20;if(uniforms.pulse.value>world.size*1.05){pulseAt=0;uniforms.pulse.value=-1;}}
-    const begin=performance.now();renderer.render(scene,stateCamera());lastRenderMs=performance.now()-begin;
+    const camera=stateCamera();
+    for(const mesh of detailMeshes){
+      const detail=mesh.userData.detail,far=camera.position.distanceToSquared(detail.center)>detail.limit;
+      if(far!==detail.far){detail.far=far;mesh.geometry.setIndex(far?detail.low:detail.high);mesh.userData.ranges=far?detail.lowRanges:detail.highRanges;}
+    }
+    const begin=performance.now();renderer.render(scene,camera);lastRenderMs=performance.now()-begin;
     if(stats){canvas.dataset.drawCalls=renderer.info.render.calls;canvas.dataset.triangles=renderer.info.render.triangles;canvas.dataset.renderMs=lastRenderMs.toFixed(2);canvas.dataset.features=stats.features;}
     if((tour&&!tourPause)||pulseAt)schedule();
   }
@@ -206,6 +211,8 @@ function createView(dialog,world,onFallback){
       g.setIndex(new T.BufferAttribute(b.index,1));g.computeBoundingSphere();g.computeBoundingBox();maxY=Math.max(maxY,g.boundingBox.max.y);
       if(!materials.has(b.kind)){const [,kind,tint]=TILE_LAYERS[b.kind];materials.set(b.kind,new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,uniforms:{...uniforms,tint:{value:new T.Color(...tint)},kind:{value:kind}},side:T.DoubleSide}));}
       const m=new T.Mesh(g,materials.get(b.kind));m.scale.y=heightScale;m.userData.ranges=b.ranges;m.userData.enabled=true;scene.add(m);
+      if(b.far){m.userData.detail={high:g.index,low:new T.BufferAttribute(b.far,1),highRanges:b.ranges,lowRanges:b.farRanges,
+        center:g.boundingSphere.center,limit:520**2,far:false};detailMeshes.push(m);}
       if(!meshes.has(b.kind))meshes.set(b.kind,[]);meshes.get(b.kind).push(m);
       if(b.kind==='building'){buildingMeshes.push(m);for(const r of b.ranges)features.push([r.feature,m]);}
     }

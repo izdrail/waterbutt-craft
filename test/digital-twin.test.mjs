@@ -54,3 +54,24 @@ test('adapter uses the existing fallback vectors or decoded pack, not a network 
   assert.doesNotMatch(modules,/\bfetch\(/);
   assert.match(readFileSync(new URL('../assets/game/index.html',import.meta.url),'utf8'),/\['localhost','127\.0\.0\.1','\[::1\]'\].*get\('twin'\)==='2'/);
 });
+
+test('overview uses the same roof positions and feature identity with fewer triangles',()=>{
+  const w=pack(256);w.lod=true;w.buildings=[{type:'Polygon',coordinates:[ring(32,32,12),ring(35,35,3)],id:'way/44',height:9}];
+  w.lines=[{kind:'roads',width:1.2,points:[[20,20],[57,20]]}];
+  const r=buildScene(w,tri),building=bmesh(r)[0],road=r.batches.find(b=>b.kind==='roads');
+  assert.ok(building.far.length<building.index.length);assert.ok(road.far.length<road.index.length);
+  assert.equal(r.stats.features,1);assert.equal(r.stats.roadSegments,1);
+  assert.equal(featureAt(building.ranges,0),featureAt(building.farRanges,0));
+  for(const i of building.far)assert.equal(building.position[i*3+1],9);
+  assert.ok(r.stats.overviewTriangles<r.stats.triangles);
+});
+
+test('tile plan respects intersecting actual bounds and evicts stale revisions',async()=>{
+  const {planTiles}=await import('../assets/game/digital-twin/tile-plan.js');
+  const manifest={contract:'wbc-vectors/1.0',revision:'new',tiles:[
+    {tile:[0,0],bounds:[0,0,20,20]},{tile:[3,0],bounds:[8,8,440,16]},{tile:[1,0],bounds:[10,5,95,30]},{tile:[2,0],bounds:[150,4,170,35]},
+  ]};
+  const first=planTiles(manifest,[0,0,32,32],[7,7],new Set(['old:0-0','new:0-0']),1);
+  assert.deepEqual(first.keep,['new:0-0','new:3-0','new:1-0']);assert.deepEqual(first.evict,['old:0-0']);
+  assert.deepEqual(first.fetch.map(f=>f.key),['new:3-0']);
+});
