@@ -22,7 +22,8 @@ const server=createServer(async (req,res)=>{
   const f=resolve(selected,'.'+name);
   try{
     if(!f.startsWith(selected+'/'))throw Error('outside root');
-    res.writeHead(200,{'content-type':mime[extname(f)]||'application/octet-stream','cache-control':'no-cache'}).end(await fs.readFile(f));
+    const body=await fs.readFile(f);
+    res.writeHead(200,{'content-type':mime[extname(f)]||'application/octet-stream','cache-control':'no-cache'}).end(body);
   }catch{if(!res.headersSent)res.writeHead(404);res.end();}
 });
 const cacheReady=(p,name)=>p.waitForFunction(async name=>navigator.serviceWorker.controller&&
@@ -57,6 +58,9 @@ async function main(){
     const slash=await fetch(origin+'/v2/?place=E8%203PN',{redirect:'manual'});assert.equal(slash.status,200);assert.equal(await slash.text(),index);
     assert.equal(await p.getByRole('link',{name:'Change postcode'}).getAttribute('href'),'/v2');
     if(process.env.WBC_SCREENSHOTS){await fs.mkdir(process.env.WBC_SCREENSHOTS,{recursive:true});await p.getByRole('combobox').selectOption('1');await p.screenshot({path:join(process.env.WBC_SCREENSHOTS,'v2-direct-route.png')});}
+    await p.goto(origin+'/v2/?place=E8%203PN');
+    await p.waitForFunction(()=>Number(document.querySelector('.dt-dialog canvas')?.dataset.features)>0,{}, {timeout:30000});
+    assert.deepEqual(await p.evaluate(async()=> (await navigator.serviceWorker.getRegistrations()).map(r=>new URL(r.scope).pathname)),['/']);
     await ctx.setOffline(true);const offline=await p.goto(origin+'/');assert.equal(offline.status(),200);await checkRoot(p);
     console.log('v9 controlled online /v2 then offline root: PASS');
     await ctx.setOffline(false);holdV9=false;
