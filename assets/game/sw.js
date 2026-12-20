@@ -20,6 +20,10 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
+  // The opt-in local vector service owns its revision and cache semantics.
+  const url = new URL(e.request.url);
+  if (e.request.cache === 'no-store' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+      url.pathname === '/api/v2/terrain/game/vectors/v1') return;
   if (e.request.mode === 'navigate') {
     // network-first: a stale cached index.html once shipped an old world loader
     // for days; online visits must always get the current game.
