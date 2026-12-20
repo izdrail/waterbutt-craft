@@ -91,3 +91,6 @@ fallback mirror timed out. No complete OpenStreetMap result was available, so
 the pipeline did not attempt EA LiDAR or produce a real vector snapshot. The
 synthetic integration and the live raster preview are not substitutes for
 this source validation. No new provider or production request route was added.
+
+See [E8 offline real-geography acceptance](digital-twin-e8-acceptance.md) for
+pinned inputs, attribution, the reproducible replay and its release limits.
