@@ -37,7 +37,7 @@ not a feature-data export.
 
 ## Reproduce
 
-Use the separate local Worldpack branch at `4f2ebe98e0edc6a7fa7557f900f97f248b02e625`
+Use the separately reviewed local Worldpack branch implementing `wbc-vectors/1.0`
 and the game review branch. Prepare the Worldpack development environment as
 its README describes, plus Python `osmium==4.4.0` (tested with shapely 2.1.2,
 pyproj 3.7.1 and NumPy 2.2.6). Install the game's existing Reddit-only test
